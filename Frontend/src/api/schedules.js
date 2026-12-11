@@ -60,7 +60,7 @@ export const venueTravelApi = {
   },
 }
 
-function toFixtureCard(match) {
+export function toFixtureCard(match) {
   const { fixture } = match
   // Backend match dates and times are tournament-local values without an offset.
   const [date, start] = match.startTime.split('T')

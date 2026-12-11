@@ -1,8 +1,13 @@
+/**
+ * Analytics Page — Visual stats and performance metrics
+ */
+
 import { motion } from 'framer-motion'
 import {
   TrendingUp, Users, Trophy, Swords, Eye, Timer, Flame,
 } from 'lucide-react'
 import { Card, SectionHeader, StatCard } from '../components/ui'
+import { motionPresets } from '../design/tokens'
 import { useTournamentSetup } from '../context/TournamentSetupContext'
 
 const stagger = { animate: { transition: { staggerChildren: 0.06 } } }

@@ -10,7 +10,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
-import java.util.stream.IntStream;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,7 +37,6 @@ import com.example.backend.e2.repository.StadiumRepository;
 import com.example.backend.e2.repository.TeamRepository;
 import com.example.backend.e2.repository.TournamentRepository;
 import com.example.backend.e2.repository.VenueTravelTimeRepository;
-import com.example.backend.service.FixtureGenerationService;
 
 import jakarta.persistence.EntityNotFoundException;
 
@@ -159,8 +157,9 @@ public class TournamentSchedulingDataLoader {
             .sorted()
             .toList();
 
-        List<Integer> eligibleRounds = IntStream
-            .rangeClosed(1, FixtureGenerationService.roundCount(teams.size()))
+        int roundCount = teams.size() % 2 == 0 ? teams.size() - 1 : teams.size();
+        List<Integer> eligibleRounds = java.util.stream.IntStream
+            .rangeClosed(1, Math.max(roundCount, 0))
             .boxed()
             .toList();
 

@@ -35,7 +35,6 @@ import com.example.backend.e2.repository.StadiumRepository;
 import com.example.backend.e2.repository.TeamRepository;
 import com.example.backend.e2.repository.TournamentRepository;
 import com.example.backend.e3.service.TournamentManagementService;
-import com.example.backend.security.PermissionService;
 
 class TournamentManagementControllerTest {
 
@@ -56,8 +55,7 @@ class TournamentManagementControllerTest {
         when(tournaments.findById(10L)).thenReturn(Optional.of(tournament));
         when(tournaments.existsById(10L)).thenReturn(true);
         mvc = MockMvcBuilders.standaloneSetup(new TournamentManagementController(
-                new TournamentManagementService(tournaments, teams, stadiums, officials),
-                mock(PermissionService.class)))
+                new TournamentManagementService(tournaments, teams, stadiums, officials)))
             .setControllerAdvice(new ApiExceptionHandler())
             .build();
     }

@@ -4,7 +4,6 @@ import java.math.BigDecimal;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -23,6 +22,7 @@ import com.example.backend.e2.repository.FixtureRepository;
 import com.example.backend.e2.repository.MatchRepository;
 import com.example.backend.e2.repository.MatchResultRepository;
 import com.example.backend.e2.repository.MatchConfigurationRepository;
+import com.example.backend.e2.repository.ScheduleVersionRepository;
 import com.example.backend.e2.repository.TournamentRepository;
 
 import jakarta.persistence.EntityNotFoundException;
@@ -34,46 +34,46 @@ public class MatchResultService {
     private final FixtureRepository fixtures;
     private final MatchRepository matches;
     private final MatchResultRepository results;
+    private final ScheduleVersionRepository versions;
     private final MatchConfigurationRepository configurations;
 
     public MatchResultService(TournamentRepository tournaments, FixtureRepository fixtures,
-            MatchRepository matches, MatchResultRepository results,
+            MatchRepository matches, MatchResultRepository results, ScheduleVersionRepository versions,
             MatchConfigurationRepository configurations) {
         this.tournaments = tournaments;
         this.fixtures = fixtures;
         this.matches = matches;
         this.results = results;
+        this.versions = versions;
         this.configurations = configurations;
     }
 
     @Transactional(readOnly = true)
     public List<TournamentMatchResult> list(Long tournamentId) {
         requireTournament(tournamentId);
-        Map<Long, Match> latestMatches = matches.findLatestByFixtureId(tournamentId);
-        Map<Long, MatchResult> resultByFixture = results
-            .findAllByFixture_FixtureIdIn(latestMatches.keySet()).stream()
-            .collect(Collectors.toMap(row -> row.getFixture().getFixtureId(), row -> row));
-        return latestMatches.entrySet().stream()
-            .map(entry -> toResponse(entry.getValue(), resultByFixture.get(entry.getKey())))
-            .sorted(Comparator.comparing(TournamentMatchResult::startTime)
-                .thenComparing(TournamentMatchResult::matchNumber))
-            .toList();
+        return fixtures.findAllByTournament_TournamentId(tournamentId).stream()
+            .map(fixture -> findLatestMatch(tournamentId, fixture))
+            .filter(java.util.Optional::isPresent).map(java.util.Optional::get)
+            .map(this::map).sorted(Comparator.comparing(TournamentMatchResult::startTime)
+                .thenComparing(TournamentMatchResult::matchNumber)).toList();
     }
 
     @Transactional(readOnly = true)
     public TournamentMatchResult get(Long tournamentId, Long fixtureId) {
         requireTournament(tournamentId);
-        requireFixture(tournamentId, fixtureId);
-        Match match = requireLatestMatch(tournamentId, fixtureId);
-        return toResponse(match, results.findByFixture_FixtureId(fixtureId).orElse(null));
+        Fixture fixture = fixture(tournamentId, fixtureId);
+        Match match = findLatestMatch(tournamentId, fixture)
+            .orElseThrow(() -> new EntityNotFoundException("Scheduled match not found"));
+        return map(match);
     }
 
     // Validates and upserts one result on the fixture so schedule versions do not duplicate it.
     @Transactional
     public TournamentMatchResult save(Long tournamentId, Long fixtureId, MatchResultRequest request) {
         requireTournament(tournamentId);
-        Fixture fixture = requireFixture(tournamentId, fixtureId);
-        Match match = requireLatestMatch(tournamentId, fixtureId);
+        Fixture fixture = fixture(tournamentId, fixtureId);
+        Match match = findLatestMatch(tournamentId, fixture)
+            .orElseThrow(() -> new EntityNotFoundException("Scheduled match not found"));
         String type = request.resultType().trim().toUpperCase(Locale.ROOT);
         if (!TYPES.contains(type)) throw new IllegalArgumentException("Unsupported result type");
         int oversLimit = configurations.findByTournament_TournamentId(tournamentId)
@@ -103,35 +103,34 @@ public class MatchResultService {
         result.setMatch(match);
         result.setTeam1Score(request.team1Score());
         result.setTeam1Wickets(request.team1Wickets());
-        result.setTeam1Overs(new BigDecimal(request.team1Overs()));
+        result.setTeam1Overs(overs(request.team1Overs()));
         result.setTeam2Score(request.team2Score());
         result.setTeam2Wickets(request.team2Wickets());
-        result.setTeam2Overs(new BigDecimal(request.team2Overs()));
+        result.setTeam2Overs(overs(request.team2Overs()));
         result.setWinnerTeam(winner);
         result.setWinningMargin(margin);
         result.setResultType(type);
         result.setRemarks(request.remarks());
-        return toResponse(match, results.saveAndFlush(result));
+        results.saveAndFlush(result);
+        return map(match);
     }
 
-    private Match requireLatestMatch(Long tournamentId, Long fixtureId) {
-        Match match = matches.findLatestByFixtureId(tournamentId).get(fixtureId);
-        if (match == null) throw new EntityNotFoundException("Scheduled match not found");
-        return match;
+    private java.util.Optional<Match> findLatestMatch(Long tournamentId, Fixture fixture) {
+        return versions.findAllByTournament_TournamentId(tournamentId).stream()
+            .flatMap(version -> matches.findAllByScheduleVersion_VersionId(version.getVersionId()).stream())
+            .filter(match -> match.getFixture().getFixtureId().equals(fixture.getFixtureId()))
+            .max(Comparator.comparing(match -> match.getScheduleVersion().getCreatedAt()));
     }
-
-    private Fixture requireFixture(Long tournamentId, Long fixtureId) {
+    private Fixture fixture(Long tournamentId, Long fixtureId) {
         Fixture fixture = fixtures.findById(fixtureId).orElseThrow(() -> new EntityNotFoundException("Fixture not found"));
         if (!fixture.getTournament().getTournamentId().equals(tournamentId))
             throw new EntityNotFoundException("Fixture not found in tournament");
         return fixture;
     }
-
     private void requireTournament(Long id) {
         if (id == null || id < 1) throw new IllegalArgumentException("Tournament ID must be positive");
         tournaments.findById(id).orElseThrow(() -> new EntityNotFoundException("Tournament not found: " + id));
     }
-
     // Checks cricket over notation against the saved per-innings overs limit.
     private static void validateOvers(String value, int limit) {
         if (value == null || !value.matches("\\d{1,3}(\\.[0-5])?"))
@@ -142,16 +141,19 @@ public class MatchResultService {
         if (overs > limit || (overs == limit && balls > 0))
             throw new IllegalArgumentException("Overs must be greater than zero and no more than " + limit);
     }
-
     // Converts cricket notation such as 17.3 into 17*6+3 legal balls.
     private static int oversToBalls(String value) {
         String[] parts = value.split("\\.");
         return Integer.parseInt(parts[0]) * 6 + (parts.length == 1 ? 0 : Integer.parseInt(parts[1]));
     }
-
-    // row is null until a result has been entered for the fixture.
-    private static TournamentMatchResult toResponse(Match match, MatchResult row) {
+    private static BigDecimal overs(String value) {
+        String[] parts = value.split("\\.");
+        return new BigDecimal(parts[0]).add(new BigDecimal(parts.length == 1 ? "0" : parts[1])
+            .divide(new BigDecimal("10")));
+    }
+    private TournamentMatchResult map(Match match) {
         Fixture fixture = match.getFixture();
+        MatchResult row = results.findByFixture_FixtureId(fixture.getFixtureId()).orElse(null);
         Result result = row == null ? null : new Result(row.getResultId(), row.getResultType(),
             row.getTeam1Score(), row.getTeam1Wickets(), row.getTeam1Overs().toPlainString(),
             row.getTeam2Score(), row.getTeam2Wickets(), row.getTeam2Overs().toPlainString(),

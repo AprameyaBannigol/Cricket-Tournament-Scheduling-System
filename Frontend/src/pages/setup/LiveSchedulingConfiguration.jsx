@@ -4,7 +4,6 @@ import {
   matchConfigurationApi, matchConfigurationBody, schedulingAvailabilityApi,
   schedulingConstraintsApi, schedulingConstraintsBody,
 } from '../../api/schedulingConfiguration'
-import { scheduleWorkspacePath } from '../../api/schedules'
 import { teamApi, stadiumApi, officialApi } from '../../api/tournamentResources'
 import { useApiResource } from '../../api/useApiResource'
 import { LiveTournamentSelection } from '../../components/LiveTournamentResources'
@@ -15,6 +14,7 @@ import { MatchConfigurationForm } from './MatchConfigPage'
 import { AvailabilityConfigurationForm } from './AvailabilityConfigPage'
 import { SchedulingConstraintsForm } from './ConstraintsPage'
 
+const scoped = (path, id) => `${path}?tournament=${id}`
 const formConfigs = {
   match: {
     api: matchConfigurationApi, Form: MatchConfigurationForm, body: matchConfigurationBody,
@@ -82,13 +82,13 @@ function ConfigurationEditor({ id, config }) {
 
   return <>
     {request.data === null && <p className="form-message" role="status">No {subject} has been saved for this tournament.</p>}
-    {config === formConfigs.constraints && <Link className="text-link" to={scheduleWorkspacePath('/setup/travel-times', id)}>
+    {config === formConfigs.constraints && <Link className="text-link" to={scoped('/setup/travel-times', id)}>
       Configure stadium travel times
     </Link>}
     <Form live initial={initial(request.data)} status={request.data ? 'Completed' : 'Not Started'}
       saving={save.saving} feedback={<SaveFeedback state={save} />}
-      onBack={() => navigate(scheduleWorkspacePath(back, id))}
-      onSave={(form) => save.submit(() => api.save(id, body(form)), () => navigate(scheduleWorkspacePath(next, id)))} />
+      onBack={() => navigate(scoped(back, id))}
+      onSave={(form) => save.submit(() => api.save(id, body(form)), () => navigate(scoped(next, id)))} />
   </>
 }
 
@@ -126,8 +126,8 @@ function AvailabilityResources({ tournament }) {
       ? 'Select a team, stadium or official to configure dated windows.'
       : 'Register teams, stadiums or officials to configure their availability.'}</p>
     <div className="page-actions">
-      <Link className="button button-secondary" to={scheduleWorkspacePath('/officials', id)}>Back to Officials</Link>
-      <Link className="button button-secondary" to={scheduleWorkspacePath('/setup/constraints', id)}>Scheduling Constraints</Link>
+      <Link className="button button-secondary" to={scoped('/officials', id)}>Back to Officials</Link>
+      <Link className="button button-secondary" to={scoped('/setup/constraints', id)}>Scheduling Constraints</Link>
     </div>
   </section>
 
@@ -224,7 +224,7 @@ function AvailabilityEditor({ tournament, type, resource, controls, initialWindo
       appliedSessions.current = signature
       setSavedWindows(windows)
       setDraft(windows)
-      if (proceed) navigate(scheduleWorkspacePath('/setup/constraints', id))
+      if (proceed) navigate(scoped('/setup/constraints', id))
     })
   }
 
@@ -234,7 +234,7 @@ function AvailabilityEditor({ tournament, type, resource, controls, initialWindo
       nightStart: '', nightEnd: '', startDate, endDate, pitchRestHours: '', reserveDay: '',
       weeklyRestDay: '', teamRecoveryHours: '' }}
     status={savedWindows.length ? 'Completed' : 'Not Started'}
-    saving={save.saving} onSave={saveWindows} onBack={() => navigate(scheduleWorkspacePath('/officials', id))}
+    saving={save.saving} onSave={saveWindows} onBack={() => navigate(scoped('/officials', id))}
     scopedControls={<div className="space-y-3">{controls(dirty || save.saving)}
       {dirty && <Button type="button" variant="secondary" size="sm" disabled={save.saving}
         onClick={() => change(savedWindows)}>Discard Unsaved Windows</Button>}

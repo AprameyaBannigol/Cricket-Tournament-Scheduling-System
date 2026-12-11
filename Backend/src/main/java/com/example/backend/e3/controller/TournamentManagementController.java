@@ -2,7 +2,6 @@ package com.example.backend.e3.controller;
 
 import java.net.URI;
 import java.util.List;
-import java.util.Set;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -19,6 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.example.backend.e3.dto.OfficialRequest;
@@ -26,8 +26,6 @@ import com.example.backend.e3.dto.StadiumRequest;
 import com.example.backend.e3.dto.TeamRequest;
 import com.example.backend.e3.dto.TournamentRequest;
 import com.example.backend.e3.service.TournamentManagementService;
-import com.example.backend.security.AppRole;
-import com.example.backend.security.PermissionService;
 
 import jakarta.validation.Valid;
 
@@ -38,12 +36,17 @@ public class TournamentManagementController {
     static final String BASE_PATH = "/api/tournaments";
 
     private final TournamentManagementService service;
-    private final PermissionService permissions;
+    private final com.example.backend.security.PermissionService permissions;
 
+    @Autowired
     public TournamentManagementController(TournamentManagementService service,
-            PermissionService permissions) {
+            com.example.backend.security.PermissionService permissions) {
         this.service = service;
         this.permissions = permissions;
+    }
+
+    public TournamentManagementController(TournamentManagementService service) {
+        this(service, null);
     }
 
     @PostMapping
@@ -52,8 +55,11 @@ public class TournamentManagementController {
     public ResponseEntity<TournamentRequest.Response> createTournament(@Valid @RequestBody TournamentRequest request,
             Authentication authentication) {
         TournamentRequest.Response created = service.createTournament(request);
-        if (seesOnlyAssignedTournaments(authentication)) {
-            permissions.assignOrganizer(permissions.userIdFor(authentication), created.tournamentId());
+        if (permissions != null && authentication != null
+                && authentication.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ORGANIZER"))
+                && authentication.getAuthorities().stream().noneMatch(a -> a.getAuthority().equals("ROLE_ADMIN"))) {
+            var userId = permissions.userIdFor(authentication);
+            permissions.assignOrganizer(userId, created.tournamentId());
         }
         return ResponseEntity.created(URI.create(BASE_PATH + "/" + created.tournamentId())).body(created);
     }
@@ -61,8 +67,9 @@ public class TournamentManagementController {
     @GetMapping
     public List<TournamentRequest.Response> listTournaments(Authentication authentication) {
         List<TournamentRequest.Response> tournaments = service.listTournaments();
-        if (seesOnlyAssignedTournaments(authentication)) {
-            var assigned = Set.copyOf(permissions.assignedTournamentIds(authentication));
+        if (permissions != null && permissions.hasRole(authentication, com.example.backend.security.AppRole.ORGANIZER)
+                && !permissions.hasRole(authentication, com.example.backend.security.AppRole.ADMIN)) {
+            var assigned = java.util.Set.copyOf(permissions.assignedTournamentIds(authentication));
             return tournaments.stream().filter(tournament -> assigned.contains(tournament.tournamentId())).toList();
         }
         return tournaments;
@@ -93,8 +100,8 @@ public class TournamentManagementController {
     @PreAuthorize("!hasRole('ORGANIZER') or @permissions.canManageTournament(authentication,#tournamentId)")
     public List<TeamRequest.Response> listTeams(@PathVariable Long tournamentId, Authentication authentication) {
         List<TeamRequest.Response> teams = service.listTeams(tournamentId);
-        if (permissions.hasRole(authentication, AppRole.TEAM_MANAGER)) {
-            var assigned = Set.copyOf(permissions.assignedTeamIds(authentication));
+        if (permissions != null && permissions.hasRole(authentication, com.example.backend.security.AppRole.TEAM_MANAGER)) {
+            var assigned = java.util.Set.copyOf(permissions.assignedTeamIds(authentication));
             return teams.stream().filter(team -> assigned.contains(team.teamId())).toList();
         }
         return teams;
@@ -159,11 +166,6 @@ public class TournamentManagementController {
     ProblemDetail dataConflict() {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
             "The resource conflicts with a database constraint");
-    }
-
-    private boolean seesOnlyAssignedTournaments(Authentication authentication) {
-        return permissions.hasRole(authentication, AppRole.ORGANIZER)
-            && !permissions.hasRole(authentication, AppRole.ADMIN);
     }
 
     private URI resourceUri(Long tournamentId, String collection, Long resourceId) {
