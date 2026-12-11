@@ -41,4 +41,9 @@ public class SchedulingSearchProperties {
     public void setMaximumGeneratedCandidates(long maximumGeneratedCandidates) {
         this.maximumGeneratedCandidates = maximumGeneratedCandidates;
     }
+
+    boolean areAllPositive() {
+        return maximumSearchNodes > 0 && maximumDurationMillis > 0
+            && maximumCandidateAssignments > 0 && maximumGeneratedCandidates > 0;
+    }
 }

@@ -1,24 +1,13 @@
-/**
- * ══════════════════════════════════════════════════════════════
- *  TOURNAMENT HUB — App Router & Setup Context Provider
- * ══════════════════════════════════════════════════════════════
- */
-
 import { Routes, Route, Navigate, Outlet, Link, useLocation } from 'react-router-dom'
 import { useAuth } from './context/AuthContext'
 import Layout from './components/Layout'
-import {
-  ConflictResolutionPage,
-  CreateTournamentPage,
-  DemoCreateTournamentPage,
-  DemoLandingPage,
-  DemoTournamentOverviewPage,
-  GenerateSchedulePage,
-  LandingPage,
-  LoginPage,
-  StandingsPage,
-  TournamentOverviewPage,
-} from './pages/WorkspacePages'
+import ConflictResolutionPage from './pages/ConflictResolution'
+import CreateTournamentPage, { DemoCreateTournamentPage } from './pages/CreateTournament'
+import GenerateSchedulePage from './pages/GenerateSchedule'
+import LandingPage, { DemoLandingPage } from './pages/Landing'
+import LoginPage from './pages/Login'
+import StandingsPage from './pages/Standings'
+import TournamentOverviewPage, { DemoTournamentOverviewPage } from './pages/TournamentOverview'
 import Dashboard from './pages/Dashboard'
 import TournamentsPage, { DemoTournamentsPage } from './pages/Tournaments'
 import TeamsPage, { DemoTeamsPage } from './pages/Teams'
@@ -35,7 +24,6 @@ import OrganizerDashboardPage from './pages/OrganizerDashboardPage'
 import TeamManagerDashboardPage from './pages/TeamManagerDashboardPage'
 import ViewerDashboardPage from './pages/ViewerDashboardPage'
 
-// Setup Workflow Pages
 import TournamentDetailsPage, { EditTournamentPage } from './pages/setup/TournamentDetailsPage'
 import MatchConfigPage from './pages/setup/MatchConfigPage'
 import StadiumRegistrationPage, { DemoStadiumRegistrationPage } from './pages/setup/StadiumRegistrationPage'
@@ -43,8 +31,6 @@ import OfficialsRegistrationPage, { DemoOfficialsRegistrationPage } from './page
 import AvailabilityConfigPage from './pages/setup/AvailabilityConfigPage'
 import ConstraintsPage from './pages/setup/ConstraintsPage'
 import LiveSchedulingConfiguration from './pages/setup/LiveSchedulingConfiguration'
-
-// Setup Context
 import { TournamentSetupProvider } from './context/TournamentSetupContext'
 
 function DemoFeaturePage() {
@@ -63,57 +49,30 @@ function DemoFeaturePage() {
   )
 }
 
+const managerRoles = ['ADMIN', 'ORGANIZER']
+
+function SessionCheck() {
+  return <div className="workspace-page"><p role="status">Checking your session…</p></div>
+}
+
+function LoginRedirect() {
+  const { pathname, search } = useLocation()
+  return <Navigate to={`/login?next=${encodeURIComponent(pathname + search)}`} replace />
+}
+
+// The demo workspace has no AuthProvider, so its settings page stays open to everyone.
 function RequireAuth({ children }) {
   const auth = useAuth()
-  const location = useLocation()
   if (!auth) return children
-  if (auth.loading) return <div className="workspace-page"><p role="status">Checking your session…</p></div>
-  if (!auth.user) return <Navigate to={`/login?next=${encodeURIComponent(location.pathname + location.search)}`} replace />
-  return children
-}
-
-function RequireAdmin({ children }) {
-  const auth = useAuth()
-  const location = useLocation()
-  if (auth?.loading) return <div className="workspace-page"><p role="status">Checking your session…</p></div>
-  if (!auth?.user) return <Navigate to={`/login?next=${encodeURIComponent(location.pathname + location.search)}`} replace />
-  if (!auth.user.roles?.includes('ADMIN')) return <Navigate to="/tournaments" replace />
-  return children
-}
-
-function RequireOrganizer({ children }) {
-  const auth = useAuth()
-  const location = useLocation()
-  if (auth?.loading) return <div className="workspace-page"><p role="status">Checking your session…</p></div>
-  if (!auth?.user) return <Navigate to={`/login?next=${encodeURIComponent(location.pathname + location.search)}`} replace />
-  if (!auth.user.roles?.includes('ORGANIZER') && !auth.user.roles?.includes('ADMIN')) return <Navigate to="/tournaments" replace />
-  return children
-}
-
-function RequireTeamManager({ children }) {
-  const auth = useAuth()
-  const location = useLocation()
-  if (auth?.loading) return <div className="workspace-page"><p role="status">Checking your session…</p></div>
-  if (!auth?.user) return <Navigate to={`/login?next=${encodeURIComponent(location.pathname + location.search)}`} replace />
-  if (!auth.user.roles?.includes('TEAM_MANAGER')) return <Navigate to="/tournaments" replace />
-  return children
-}
-
-function RequireViewer({ children }) {
-  const auth = useAuth()
-  const location = useLocation()
-  if (auth?.loading) return <div className="workspace-page"><p role="status">Checking your session…</p></div>
-  if (!auth?.user) return <Navigate to={`/login?next=${encodeURIComponent(location.pathname + location.search)}`} replace />
-  if (!auth.user.roles?.includes('VIEWER')) return <Navigate to="/tournaments" replace />
-  return children
+  if (auth.loading) return <SessionCheck />
+  return auth.user ? children : <LoginRedirect />
 }
 
 // Route guards improve navigation; Spring Security enforces permissions on API requests.
 function RequireRoles({ roles, children }) {
   const auth = useAuth()
-  const location = useLocation()
-  if (auth?.loading) return <div className="workspace-page"><p role="status">Checking your session…</p></div>
-  if (!auth?.user) return <Navigate to={`/login?next=${encodeURIComponent(location.pathname + location.search)}`} replace />
+  if (auth?.loading) return <SessionCheck />
+  if (!auth?.user) return <LoginRedirect />
   if (!auth.user.roles?.some((role) => roles.includes(role))) return <Navigate to="/tournaments" replace />
   return children
 }
@@ -125,31 +84,31 @@ export default function App({ demo = false }) {
         <Route path="/" element={demo ? <DemoLandingPage /> : <LandingPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/login/:role" element={<LoginPage />} />
-        {!demo && <Route path="/admin" element={<RequireAdmin><AdminDashboardPage /></RequireAdmin>} />}
-        {!demo && <Route path="/organizer" element={<RequireOrganizer><OrganizerDashboardPage /></RequireOrganizer>} />}
-        {!demo && <Route path="/team-manager" element={<RequireTeamManager><TeamManagerDashboardPage /></RequireTeamManager>} />}
-        {!demo && <Route path="/viewer" element={<RequireViewer><ViewerDashboardPage /></RequireViewer>} />}
+        {!demo && <Route path="/admin" element={<RequireRoles roles={['ADMIN']}><AdminDashboardPage /></RequireRoles>} />}
+        {!demo && <Route path="/organizer" element={<RequireRoles roles={managerRoles}><OrganizerDashboardPage /></RequireRoles>} />}
+        {!demo && <Route path="/team-manager" element={<RequireRoles roles={['TEAM_MANAGER']}><TeamManagerDashboardPage /></RequireRoles>} />}
+        {!demo && <Route path="/viewer" element={<RequireRoles roles={['VIEWER']}><ViewerDashboardPage /></RequireRoles>} />}
 
         <Route path="/tournaments" element={demo ? <DemoTournamentsPage /> : <TournamentsPage />} />
-        <Route path="/tournaments/create" element={demo ? <DemoCreateTournamentPage /> : <RequireRoles roles={['ADMIN', 'ORGANIZER']}><CreateTournamentPage /></RequireRoles>} />
+        <Route path="/tournaments/create" element={demo ? <DemoCreateTournamentPage /> : <RequireRoles roles={managerRoles}><CreateTournamentPage /></RequireRoles>} />
         <Route path="/tournaments/new" element={<Navigate to="/tournaments/create" replace />} />
         <Route path="/tournaments/:id" element={demo ? <DemoTournamentOverviewPage /> : <TournamentOverviewPage />} />
-        {!demo && <Route path="/tournaments/:id/edit" element={<RequireRoles roles={['ADMIN', 'ORGANIZER']}><EditTournamentPage /></RequireRoles>} />}
+        {!demo && <Route path="/tournaments/:id/edit" element={<RequireRoles roles={managerRoles}><EditTournamentPage /></RequireRoles>} />}
 
         <Route path="/teams" element={demo ? <DemoTeamsPage /> : <RequireRoles roles={['ADMIN', 'ORGANIZER', 'TEAM_MANAGER']}><TeamsPage /></RequireRoles>} />
-        <Route path="/stadiums" element={demo ? <DemoStadiumRegistrationPage /> : <RequireRoles roles={['ADMIN', 'ORGANIZER']}><StadiumRegistrationPage /></RequireRoles>} />
-        <Route path="/officials" element={demo ? <DemoOfficialsRegistrationPage /> : <RequireRoles roles={['ADMIN', 'ORGANIZER']}><OfficialsRegistrationPage /></RequireRoles>} />
+        <Route path="/stadiums" element={demo ? <DemoStadiumRegistrationPage /> : <RequireRoles roles={managerRoles}><StadiumRegistrationPage /></RequireRoles>} />
+        <Route path="/officials" element={demo ? <DemoOfficialsRegistrationPage /> : <RequireRoles roles={managerRoles}><OfficialsRegistrationPage /></RequireRoles>} />
 
-        <Route path="/setup/match-config" element={demo ? <MatchConfigPage /> : <RequireRoles roles={['ADMIN', 'ORGANIZER']}><LiveSchedulingConfiguration type="match" /></RequireRoles>} />
-        <Route path="/matches" element={demo ? <MatchConfigPage /> : <RequireRoles roles={['ADMIN', 'ORGANIZER']}><LiveSchedulingConfiguration type="match" /></RequireRoles>} />
-        <Route path="/availability" element={demo ? <AvailabilityConfigPage /> : <RequireRoles roles={['ADMIN', 'ORGANIZER']}><LiveSchedulingConfiguration type="availability" /></RequireRoles>} />
-        <Route path="/setup/constraints" element={demo ? <ConstraintsPage /> : <RequireRoles roles={['ADMIN', 'ORGANIZER']}><LiveSchedulingConfiguration type="constraints" /></RequireRoles>} />
-        <Route path="/generator" element={demo ? <ConstraintsPage /> : <RequireRoles roles={['ADMIN', 'ORGANIZER']}><LiveSchedulingConfiguration type="constraints" /></RequireRoles>} />
+        <Route path="/setup/match-config" element={demo ? <MatchConfigPage /> : <RequireRoles roles={managerRoles}><LiveSchedulingConfiguration type="match" /></RequireRoles>} />
+        <Route path="/matches" element={demo ? <MatchConfigPage /> : <RequireRoles roles={managerRoles}><LiveSchedulingConfiguration type="match" /></RequireRoles>} />
+        <Route path="/availability" element={demo ? <AvailabilityConfigPage /> : <RequireRoles roles={managerRoles}><LiveSchedulingConfiguration type="availability" /></RequireRoles>} />
+        <Route path="/setup/constraints" element={demo ? <ConstraintsPage /> : <RequireRoles roles={managerRoles}><LiveSchedulingConfiguration type="constraints" /></RequireRoles>} />
+        <Route path="/generator" element={demo ? <ConstraintsPage /> : <RequireRoles roles={managerRoles}><LiveSchedulingConfiguration type="constraints" /></RequireRoles>} />
 
-        <Route path="/schedule/generate" element={demo ? <GenerateSchedulePage /> : <RequireRoles roles={['ADMIN', 'ORGANIZER']}><LiveGenerateSchedulePage /></RequireRoles>} />
+        <Route path="/schedule/generate" element={demo ? <GenerateSchedulePage /> : <RequireRoles roles={managerRoles}><LiveGenerateSchedulePage /></RequireRoles>} />
         <Route path="/schedule" element={demo ? <SchedulePage /> : <LiveSchedulePage />} />
         <Route path="/versions" element={demo ? <ScheduleVersionsPage /> : <LiveScheduleVersionsPage />} />
-        {!demo && <Route path="/setup/travel-times" element={<RequireRoles roles={['ADMIN', 'ORGANIZER']}><VenueTravelTimesPage /></RequireRoles>} />}
+        {!demo && <Route path="/setup/travel-times" element={<RequireRoles roles={managerRoles}><VenueTravelTimesPage /></RequireRoles>} />}
         {!demo && <Route path="/results" element={<RequireRoles roles={['ADMIN', 'ORGANIZER', 'TEAM_MANAGER']}><LiveResultsPage /></RequireRoles>} />}
 
         <Route path="/standings" element={demo ? <StandingsPage /> : <LiveStandingsPage />} />

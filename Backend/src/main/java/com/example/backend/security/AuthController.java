@@ -1,6 +1,7 @@
 package com.example.backend.security;
 
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -55,7 +56,7 @@ public class AuthController {
             HttpServletRequest servletRequest, HttpServletResponse servletResponse) {
         try {
             Authentication authenticated = authenticationManager.authenticate(
-                    org.springframework.security.authentication.UsernamePasswordAuthenticationToken.unauthenticated(
+                    UsernamePasswordAuthenticationToken.unauthenticated(
                             request.email().trim().toLowerCase(), request.password()));
             String selectedAuthority = "ROLE_" + request.selectedRole().name();
             boolean roleAssigned = authenticated.getAuthorities().stream()
@@ -104,7 +105,7 @@ public class AuthController {
                 .map(authority -> authority.getAuthority())
                 .filter(authority -> authority.startsWith("ROLE_"))
                 .map(authority -> authority.substring("ROLE_".length()))
-                .collect(java.util.stream.Collectors.toUnmodifiableSet());
+                .collect(Collectors.toUnmodifiableSet());
         return new CurrentUser(user.getId(), user.getEmail(), roles);
     }
 
