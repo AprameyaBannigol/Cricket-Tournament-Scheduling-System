@@ -14,4 +14,4 @@ Open a tournament to manage its teams, stadiums, and officials. Each page lists,
 
 Use **Demo mode** in the navigation or open `/demo`. Demo data and changes are saved in this browser. The sample workspace includes the tournament and resource management demo, setup preferences, allocation, fixtures, conflict resolution, results, standings, versions, and analytics. The demo does not call the tournament API.
 
-Run `npm run build` to create the production bundle.
+Run `npm test` for the navigation tests and `npm run build` to create the production bundle.

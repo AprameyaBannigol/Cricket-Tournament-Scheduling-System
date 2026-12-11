@@ -1,5 +1,4 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
-import { tournaments as initialTournaments } from '../data/mockData'
 import {
   demoAvailability,
   demoConflicts,
@@ -9,12 +8,14 @@ import {
   demoStadiums,
   demoTeams,
   demoMatches,
+  demoTournaments,
 } from '../data/demoData'
+import { createRoundRobin, findConflicts, isRoundRobin, makeId, resolveDemoConflict } from '../data/demoSchedule'
 
 const STORAGE_KEY = 'tournamenthub-demo-v2'
 const TournamentSetupContext = createContext(null)
 
-export const SETUP_STEPS = [
+const SETUP_STEPS = [
   { id: 'details', title: 'Tournament Details', description: 'Name, edition, season, host and dates', path: '/setup/details', category: 'TOURNAMENT MANAGEMENT' },
   { id: 'teams', title: 'Team Registration', description: 'Participating teams, squads and groups', path: '/teams', category: 'TOURNAMENT MANAGEMENT' },
   { id: 'matches', title: 'Match Configuration', description: 'Overs, format and points rules', path: '/setup/match-config', category: 'TOURNAMENT MANAGEMENT' },
@@ -24,7 +25,7 @@ export const SETUP_STEPS = [
   { id: 'constraints', title: 'Scheduling Constraints', description: 'Scheduling preferences and limits', path: '/setup/constraints', category: 'SCHEDULING' },
 ]
 
-export const PRESETS = {
+const PRESETS = {
   inProgress: {
     tournament: {
       name: 'KLE Cricket Championship 2026',
@@ -56,16 +57,11 @@ export const PRESETS = {
       { step: 'Scheduling Constraints', issue: 'Set schedule preferences' },
     ],
   },
-  fullyReady: {
-    tournament: { name: 'KLE Cricket Championship 2026', edition: 'Season 12', category: 'Inter-Collegiate T20', season: '2026 Spring-Summer', startDate: '2026-11-01', endDate: '2026-11-18', hostInstitution: 'KLE Technological University, Hubballi', ballType: 'White Kookaburra (Leather)' },
-    stepStatus: { details: 'Completed', teams: 'Completed', matches: 'Completed', stadiums: 'Completed', officials: 'Completed', availability: 'Completed', constraints: 'Completed' },
-    missingItems: [],
-  },
 }
 
 function initialDemoData() {
   return {
-    tournaments: initialTournaments.map((tournament, index) => index === 0
+    tournaments: demoTournaments.map((tournament, index) => index === 0
       ? { ...tournament, name: 'KLE Cricket Championship 2026', teams: demoTeams.length, format: 'T20 Round Robin', startDate: '2026-11-01', endDate: '2026-11-18' }
       : tournament),
     teams: demoTeams,
@@ -110,10 +106,6 @@ function readStoredData() {
   }
 }
 
-function makeId(prefix) {
-  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
-}
-
 function formatForCategory(category) {
   if (category === 'University One-Day Cup') return '50-Over Round Robin'
   if (category === 'Inter-Departmental Knockout') return 'T20 Knockout'
@@ -121,105 +113,10 @@ function formatForCategory(category) {
   return 'T20 Round Robin'
 }
 
-function addDays(date, count) {
-  const result = new Date(`${date}T00:00:00Z`)
-  result.setUTCDate(result.getUTCDate() + count)
-  return result.toISOString().slice(0, 10)
-}
-
-function createRoundRobin(teams, startDate, stadiums, officials, weeklyRestDay) {
-  if (teams.length < 2) throw new Error('Register at least two teams before generating fixtures.')
-  if (stadiums.length < 2) throw new Error('Register at least two stadiums before generating fixtures.')
-  if (officials.length < 2) throw new Error('Register at least two officials before generating fixtures.')
-
-  const rounds = []
-  const rotation = [...teams]
-  if (rotation.length % 2) rotation.push(null)
-  for (let round = 0; round < rotation.length - 1; round += 1) {
-    const games = []
-    for (let game = 0; game < rotation.length / 2; game += 1) {
-      const first = rotation[game]
-      const second = rotation[rotation.length - 1 - game]
-      if (first && second) games.push([first, second])
-    }
-    rounds.push(games)
-    rotation.splice(1, 0, rotation.pop())
-  }
-
-  let date = startDate || '2026-11-01'
-  let matchNumber = 1
-  const matches = []
-  rounds.forEach((games, roundIndex) => {
-    while (new Date(`${date}T00:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' }) === weeklyRestDay) {
-      date = addDays(date, 1)
-    }
-    games.forEach(([teamA, teamB], gameIndex) => {
-      const time = gameIndex < 2 ? '09:30' : '14:30'
-      const resourceIndex = roundIndex === 0 && gameIndex < 2 ? 0 : gameIndex % stadiums.length
-      const officialStart = (roundIndex + gameIndex * 2) % officials.length
-      matches.push({
-        id: makeId('match'),
-        matchNumber,
-        round: `League · Round ${roundIndex + 1}`,
-        date,
-        time,
-        teamA: teamA.name,
-        teamB: teamB.name,
-        stadium: stadiums[resourceIndex].name,
-        pitch: `${stadiums[resourceIndex].type} · Pitch ${resourceIndex + 1}`,
-        officials: [officials[officialStart].name, officials[(officialStart + 1) % officials.length].name],
-        status: 'Scheduled',
-      })
-      matchNumber += 1
-    })
-    date = addDays(date, 1)
-  })
-  return matches
-}
-
-function findConflicts(matches, officials) {
-  const conflicts = []
-  const venueSlots = new Map()
-  matches.forEach((match) => {
-    const key = `${match.date}|${match.time}|${match.stadium}`
-    const previous = venueSlots.get(key)
-    if (previous) {
-      conflicts.push({
-        id: `ground-${previous.id}-${match.id}`,
-        matchId: match.id,
-        type: 'Ground double-booking',
-        severity: 'High',
-        message: `${match.stadium} has two matches at ${match.time} on ${match.date}.`,
-        suggestion: 'Move one fixture to an available ground or time.',
-        resolved: false,
-      })
-    } else venueSlots.set(key, match)
-
-    match.officials.forEach((name) => {
-      const official = officials.find((item) => item.name === name)
-      const blackoutDates = (official?.blackoutDates || '').split(',').map((date) => date.trim())
-      if (official && (!official.available || blackoutDates.includes(match.date))) {
-        conflicts.push({
-          id: `official-${match.id}-${official.id}`,
-          matchId: match.id,
-          type: 'Official unavailable',
-          severity: 'Medium',
-          message: `${official.name} is marked unavailable for ${match.date}.`,
-          suggestion: 'Assign another available official.',
-          resolved: false,
-          officialName: official.name,
-        })
-      }
-    })
-  })
-  return conflicts
-}
-
 export function TournamentSetupProvider({ children }) {
   const [demo, setDemo] = useState(readStoredData)
   const [activePresetKey, setActivePresetKey] = useState('inProgress')
   const [setupState, setSetupState] = useState(PRESETS.inProgress)
-  const [createModalOpen, setCreateModalOpen] = useState(false)
 
   useEffect(() => {
     try {
@@ -406,7 +303,7 @@ export function TournamentSetupProvider({ children }) {
   const generateSchedule = (tournamentId = demo.activeTournamentId, options = {}) => {
     const tournament = demo.tournaments.find((item) => item.id === tournamentId)
     if (!tournament) throw new Error('Select an existing tournament before generating fixtures.')
-    if (!tournament.format?.toLowerCase().includes('round robin')) {
+    if (!isRoundRobin(tournament)) {
       throw new Error('The local sample generator currently supports round-robin formats only.')
     }
     const tournamentTeams = demo.teams.filter((team) => team.tournamentId === tournamentId)
@@ -493,34 +390,7 @@ export function TournamentSetupProvider({ children }) {
     })
   }
 
-  const resolveConflict = (conflictId) => setDemo((previous) => {
-    const conflict = previous.conflicts.find((item) => item.id === conflictId)
-    if (!conflict) return previous
-    const match = previous.matches.find((item) => item.id === conflict.matchId)
-    if (!match) return previous
-    const updatedMatches = previous.matches.map((item) => {
-      if (item.id !== conflict.matchId) return item
-      if (conflict.type === 'Official unavailable') {
-        const replacement = previous.officials.find((official) => {
-          const blackouts = (official.blackoutDates || '').split(',').map((date) => date.trim())
-          return official.available && !blackouts.includes(item.date) && !item.officials.includes(official.name)
-        })
-        return { ...item, officials: item.officials.map((name) => name === conflict.officialName ? replacement?.name || name : name) }
-      }
-      const replacement = previous.stadiums.find((stadium) => {
-        if (stadium.name === item.stadium || stadium.availabilityStatus === 'maintenance') return false
-        return !previous.matches.some((other) => other.id !== item.id && other.date === item.date && other.time === item.time && other.stadium === stadium.name)
-      })
-      return { ...item, stadium: replacement?.name || item.stadium, time: replacement ? item.time : '14:30' }
-    })
-    return {
-      ...previous,
-      matches: updatedMatches,
-      conflicts: previous.conflicts.map((item) => item.id === conflictId
-        ? { ...item, resolved: true, resolution: conflict.type === 'Official unavailable' ? 'Assigned an available official.' : `Moved match to ${updatedMatches.find((matchItem) => matchItem.id === match.id)?.stadium}.` }
-        : item),
-    }
-  })
+  const resolveConflict = (conflictId) => setDemo((previous) => resolveDemoConflict(previous, conflictId))
 
   const restoreScheduleVersion = (versionId) => {
     const version = demo.scheduleVersions.find((item) => item.id === versionId)
@@ -561,8 +431,6 @@ export function TournamentSetupProvider({ children }) {
     loadPreset,
     updateStepStatus,
     updateTournament,
-    createModalOpen,
-    setCreateModalOpen,
     demo,
     tournaments: demo.tournaments,
     teams: demo.teams,

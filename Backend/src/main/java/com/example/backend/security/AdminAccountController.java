@@ -9,7 +9,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -48,9 +50,9 @@ public class AdminAccountController {
         return new AccountResponse(saved.getId(), saved.getEmail(), saved.getRoles());
     }
 
-    @org.springframework.web.bind.annotation.PutMapping("/{userId}/roles")
+    @PutMapping("/{userId}/roles")
     @Transactional
-    public AccountResponse replaceRoles(@org.springframework.web.bind.annotation.PathVariable Long userId,
+    public AccountResponse replaceRoles(@PathVariable Long userId,
             @Valid @RequestBody RolesRequest request) {
         AppUser account = users.findById(userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));

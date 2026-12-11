@@ -13,16 +13,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.example.backend.e2.entity.Fixture;
-import com.example.backend.e2.entity.Match;
 import com.example.backend.e2.entity.MatchConfiguration;
 import com.example.backend.e2.entity.MatchResult;
-import com.example.backend.e2.entity.ScheduleVersion;
 import com.example.backend.e2.entity.Team;
 import com.example.backend.e2.repository.FixtureRepository;
 import com.example.backend.e2.repository.MatchConfigurationRepository;
 import com.example.backend.e2.repository.MatchRepository;
 import com.example.backend.e2.repository.MatchResultRepository;
-import com.example.backend.e2.repository.ScheduleVersionRepository;
 import com.example.backend.e2.repository.TeamRepository;
 import com.example.backend.e2.repository.TournamentRepository;
 import com.example.backend.e3.dto.StandingsRow;
@@ -38,18 +35,16 @@ public class TournamentStatisticsService {
     private final TeamRepository teams;
     private final MatchResultRepository results;
     private final MatchConfigurationRepository configurations;
-    private final ScheduleVersionRepository versions;
     private final MatchRepository matches;
 
     public TournamentStatisticsService(TournamentRepository tournaments, FixtureRepository fixtures,
             TeamRepository teams, MatchResultRepository results, MatchConfigurationRepository configurations,
-            ScheduleVersionRepository versions, MatchRepository matches) {
+            MatchRepository matches) {
         this.tournaments = tournaments;
         this.fixtures = fixtures;
         this.teams = teams;
         this.results = results;
         this.configurations = configurations;
-        this.versions = versions;
         this.matches = matches;
     }
 
@@ -66,39 +61,10 @@ public class TournamentStatisticsService {
         }
 
         for (Fixture fixture : tournamentFixtures) {
-            TeamRecord first = records.get(fixture.getTeam1().getTeamId());
-            TeamRecord second = records.get(fixture.getTeam2().getTeamId());
             MatchResult result = resultByFixture.get(fixture.getFixtureId());
-            if (result == null) continue;
-            String type = normalized(result.getResultType());
-            if (type.equals("COMPLETED") || type.equals("TIED")) {
-                first.played++;
-                second.played++;
-                applyInnings(first, result.getTeam1Score(), result.getTeam1Wickets(), result.getTeam1Overs(), config);
-                applyInnings(second, result.getTeam2Score(), result.getTeam2Wickets(), result.getTeam2Overs(), config);
-                applyRateInnings(first, result.getTeam2Score(), result.getTeam2Wickets(), result.getTeam2Overs(), config);
-                applyRateInnings(second, result.getTeam1Score(), result.getTeam1Wickets(), result.getTeam1Overs(), config);
-                if (type.equals("TIED")) {
-                    first.tied++; second.tied++;
-                    first.points = first.points.add(pointsTie(config));
-                    second.points = second.points.add(pointsTie(config));
-                } else {
-                    Long winner = result.getWinnerTeam() == null ? null : result.getWinnerTeam().getTeamId();
-                    if (winner != null && winner.equals(first.team.getTeamId())) {
-                        first.won++; second.lost++;
-                        first.points = first.points.add(pointsWin(config));
-                        second.points = second.points.add(pointsLoss(config));
-                    } else if (winner != null && winner.equals(second.team.getTeamId())) {
-                        second.won++; first.lost++;
-                        second.points = second.points.add(pointsWin(config));
-                        first.points = first.points.add(pointsLoss(config));
-                    }
-                }
-            } else if (type.equals("ABANDONED") || type.equals("NO_RESULT")) {
-                first.played++; second.played++;
-                first.noResult++; second.noResult++;
-                first.points = first.points.add(pointsTie(config));
-                second.points = second.points.add(pointsTie(config));
+            if (result != null) {
+                addResult(records.get(fixture.getTeam1().getTeamId()),
+                        records.get(fixture.getTeam2().getTeamId()), result, config);
             }
         }
 
@@ -110,9 +76,10 @@ public class TournamentStatisticsService {
         List<StandingsRow> rows = new ArrayList<>();
         for (int index = 0; index < ordered.size(); index++) {
             TeamRecord row = ordered.get(index);
+            BigDecimal netRunRate = row.netRunRate();
             rows.add(new StandingsRow(index + 1, row.team.getTeamId(), row.team.getTeamName(), row.played,
                     row.won, row.lost, row.tied, row.noResult, row.points,
-                    row.netRunRate() == null ? null : row.netRunRate().setScale(3, RoundingMode.HALF_UP)));
+                    netRunRate == null ? null : netRunRate.setScale(3, RoundingMode.HALF_UP)));
         }
         return rows;
     }
@@ -126,8 +93,8 @@ public class TournamentStatisticsService {
         List<Team> tournamentTeams = teams.findAllByTournament_TournamentId(tournamentId);
         int completed = 0, tied = 0, abandoned = 0, noResult = 0;
         long totalRuns = 0, totalWickets = 0;
-        Map<Long, int[]> teamWinsLosses = new HashMap<>();
-        for (Team team : tournamentTeams) teamWinsLosses.put(team.getTeamId(), new int[2]);
+        Map<Long, Integer> winsByTeam = new HashMap<>();
+        Map<Long, Integer> lossesByTeam = new HashMap<>();
         for (MatchResult result : resultByFixture.values()) {
             String type = normalized(result.getResultType());
             if (type.equals("COMPLETED")) completed++;
@@ -140,8 +107,8 @@ public class TournamentStatisticsService {
                 Long winnerId = result.getWinnerTeam().getTeamId();
                 Long loserId = result.getFixture().getTeam1().getTeamId().equals(winnerId)
                         ? result.getFixture().getTeam2().getTeamId() : result.getFixture().getTeam1().getTeamId();
-                teamWinsLosses.computeIfAbsent(winnerId, ignored -> new int[2])[0]++;
-                teamWinsLosses.computeIfAbsent(loserId, ignored -> new int[2])[1]++;
+                winsByTeam.merge(winnerId, 1, Integer::sum);
+                lossesByTeam.merge(loserId, 1, Integer::sum);
             }
         }
         int noResultMatches = abandoned + noResult;
@@ -150,13 +117,13 @@ public class TournamentStatisticsService {
                 : BigDecimal.valueOf(completed + noResultMatches).multiply(BigDecimal.valueOf(100))
                     .divide(BigDecimal.valueOf(tournamentFixtures.size()), 2, RoundingMode.HALF_UP);
         List<TournamentAnalytics.TeamPerformance> performance = tournamentTeams.stream()
-                .map(team -> {
-                    int[] record = teamWinsLosses.get(team.getTeamId());
-                    return new TournamentAnalytics.TeamPerformance(team.getTeamId(), team.getTeamName(), record[0], record[1]);
-                }).sorted(Comparator.comparingInt(TournamentAnalytics.TeamPerformance::wins).reversed()
+                .map(team -> new TournamentAnalytics.TeamPerformance(team.getTeamId(), team.getTeamName(),
+                        winsByTeam.getOrDefault(team.getTeamId(), 0),
+                        lossesByTeam.getOrDefault(team.getTeamId(), 0)))
+                .sorted(Comparator.comparingInt(TournamentAnalytics.TeamPerformance::wins).reversed()
                     .thenComparingInt(TournamentAnalytics.TeamPerformance::losses)
                     .thenComparing(TournamentAnalytics.TeamPerformance::team, String.CASE_INSENSITIVE_ORDER)).toList();
-        Map<Long, StadiumCount> stadiumCounts = latestMatches(tournamentId).values().stream()
+        Map<Long, StadiumCount> stadiumCounts = matches.findLatestByFixtureId(tournamentId).values().stream()
                 .collect(Collectors.toMap(match -> match.getStadium().getStadiumId(),
                         match -> new StadiumCount(match.getStadium().getStadiumId(), match.getStadium().getName(), 1),
                         (a, b) -> new StadiumCount(a.id, a.name, a.fixtures + b.fixtures)));
@@ -176,46 +143,87 @@ public class TournamentStatisticsService {
                 .collect(Collectors.toMap(result -> result.getFixture().getFixtureId(), result -> result));
     }
 
-    private Map<Long, Match> latestMatches(Long tournamentId) {
-        Map<Long, Match> latest = new HashMap<>();
-        for (ScheduleVersion version : versions.findAllByTournament_TournamentId(tournamentId)) {
-            for (Match match : matches.findAllByScheduleVersion_VersionId(version.getVersionId())) {
-                Long fixtureId = match.getFixture().getFixtureId();
-                Match previous = latest.get(fixtureId);
-                if (previous == null || match.getScheduleVersion().getCreatedAt()
-                        .isAfter(previous.getScheduleVersion().getCreatedAt())) latest.put(fixtureId, match);
+    private static void addResult(TeamRecord first, TeamRecord second, MatchResult result,
+            MatchConfiguration config) {
+        switch (normalized(result.getResultType())) {
+            case "COMPLETED" -> {
+                addInnings(first, second, result, config);
+                Long winnerId = result.getWinnerTeam() == null ? null : result.getWinnerTeam().getTeamId();
+                if (first.team.getTeamId().equals(winnerId)) addWin(first, second, config);
+                else if (second.team.getTeamId().equals(winnerId)) addWin(second, first, config);
             }
+            case "TIED" -> {
+                addInnings(first, second, result, config);
+                first.tied++;
+                second.tied++;
+                shareTiePoints(first, second, config);
+            }
+            case "ABANDONED", "NO_RESULT" -> {
+                first.played++;
+                second.played++;
+                first.noResult++;
+                second.noResult++;
+                shareTiePoints(first, second, config);
+            }
+            default -> { }
         }
-        return latest;
+    }
+
+    private static void addWin(TeamRecord winner, TeamRecord loser, MatchConfiguration config) {
+        winner.won++;
+        loser.lost++;
+        winner.points = winner.points.add(pointsWin(config));
+        loser.points = loser.points.add(pointsLoss(config));
+    }
+
+    private static void shareTiePoints(TeamRecord first, TeamRecord second, MatchConfiguration config) {
+        first.points = first.points.add(pointsTie(config));
+        second.points = second.points.add(pointsTie(config));
+    }
+
+    // Runs scored by one team are runs conceded by the other, so both records change together.
+    private static void addInnings(TeamRecord first, TeamRecord second, MatchResult result,
+            MatchConfiguration config) {
+        first.played++;
+        second.played++;
+        addBattingInnings(first, second, result.getTeam1Score(), result.getTeam1Wickets(),
+                result.getTeam1Overs(), config);
+        addBattingInnings(second, first, result.getTeam2Score(), result.getTeam2Wickets(),
+                result.getTeam2Overs(), config);
+    }
+
+    private static void addBattingInnings(TeamRecord batting, TeamRecord bowling, int runs, int wickets,
+            BigDecimal overs, MatchConfiguration config) {
+        // An all-out innings needs the configured overs, so without them NRR cannot be worked out.
+        if (wickets >= 10 && config == null) {
+            batting.nrrAvailable = false;
+            bowling.nrrAvailable = false;
+        }
+        long balls = inningsBalls(overs, wickets, config);
+        batting.runsFor += runs;
+        batting.ballsFaced += balls;
+        bowling.runsAgainst += runs;
+        bowling.ballsBowled += balls;
     }
 
     private void requireTournament(Long id) {
         if (id == null || id < 1) throw new IllegalArgumentException("Tournament ID must be positive");
         tournaments.findById(id).orElseThrow(() -> new EntityNotFoundException("Tournament not found: " + id));
     }
+
     private static String normalized(String value) { return value == null ? "" : value.trim().toUpperCase(); }
     private static BigDecimal pointsWin(MatchConfiguration c) { return c == null ? BigDecimal.valueOf(2) : c.getPointsForWin(); }
     private static BigDecimal pointsTie(MatchConfiguration c) { return c == null ? BigDecimal.ONE : c.getPointsForTie(); }
     private static BigDecimal pointsLoss(MatchConfiguration c) { return c == null ? BigDecimal.ZERO : c.getPointsForLoss(); }
-    private static void applyInnings(TeamRecord record, int runs, int wickets, java.math.BigDecimal overs,
-            MatchConfiguration config) {
-        if (wickets >= 10 && config == null) record.nrrAvailable = false;
-        record.runsFor += runs;
-        record.ballsFaced += inningsBalls(overs, wickets, config);
-    }
-    private static void applyRateInnings(TeamRecord record, int runs, int wickets, java.math.BigDecimal overs,
-            MatchConfiguration config) {
-        if (wickets >= 10 && config == null) record.nrrAvailable = false;
-        record.runsAgainst += runs;
-        record.ballsBowled += inningsBalls(overs, wickets, config);
-    }
+
     // An all-out innings uses the configured full allocation; otherwise use balls actually faced.
-    private static long inningsBalls(java.math.BigDecimal overs, int wickets, MatchConfiguration config) {
+    private static long inningsBalls(BigDecimal overs, int wickets, MatchConfiguration config) {
         if (wickets >= 10 && config != null) return config.getOversPerInnings() * 6L;
         return cricketBalls(overs);
     }
+
     // Converts stored overs notation to legal balls without treating it as a decimal fraction.
-    static long cricketBalls(java.math.BigDecimal overs) {
+    static long cricketBalls(BigDecimal overs) {
         BigDecimal value = overs.stripTrailingZeros();
         int completeOvers = value.intValue();
         BigDecimal fractional = value.subtract(BigDecimal.valueOf(completeOvers));
@@ -223,6 +231,7 @@ public class TournamentStatisticsService {
         if (balls < 0 || balls > 5) throw new IllegalArgumentException("Invalid persisted cricket overs: " + overs);
         return completeOvers * 6L + balls;
     }
+
     private static final class TeamRecord {
         final Team team;
         int played, won, lost, tied, noResult;
@@ -238,5 +247,6 @@ public class TournamentStatisticsService {
             return scored.subtract(conceded);
         }
     }
+
     private record StadiumCount(Long id, String name, int fixtures) { }
 }

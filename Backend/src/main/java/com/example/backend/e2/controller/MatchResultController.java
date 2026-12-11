@@ -1,14 +1,18 @@
 package com.example.backend.e2.controller;
 
 import java.util.List;
+import java.util.Set;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 
 import com.example.backend.e2.dto.MatchResultRequest;
 import com.example.backend.e2.dto.TournamentMatchResult;
 import com.example.backend.e2.service.MatchResultService;
+import com.example.backend.security.AppRole;
+import com.example.backend.security.PermissionService;
 
 import jakarta.validation.Valid;
 
@@ -16,18 +20,18 @@ import jakarta.validation.Valid;
 @RequestMapping("/api/tournaments/{tournamentId}/matches")
 public class MatchResultController {
     private final MatchResultService service;
-    private final com.example.backend.security.PermissionService permissions;
-    public MatchResultController(MatchResultService service, com.example.backend.security.PermissionService permissions) {
+    private final PermissionService permissions;
+    public MatchResultController(MatchResultService service, PermissionService permissions) {
         this.service = service;
         this.permissions = permissions;
     }
 
     @GetMapping
     public List<TournamentMatchResult> list(@PathVariable Long tournamentId,
-            org.springframework.security.core.Authentication authentication) {
+            Authentication authentication) {
         List<TournamentMatchResult> matches = service.list(tournamentId);
-        if (permissions.hasRole(authentication, com.example.backend.security.AppRole.TEAM_MANAGER)) {
-            var assigned = java.util.Set.copyOf(permissions.assignedFixtureIds(authentication, tournamentId));
+        if (permissions.hasRole(authentication, AppRole.TEAM_MANAGER)) {
+            var assigned = Set.copyOf(permissions.assignedFixtureIds(authentication, tournamentId));
             return matches.stream().filter(match -> assigned.contains(match.fixtureId())).toList();
         }
         return matches;

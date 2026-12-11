@@ -1,13 +1,6 @@
-/**
- * Settings Page — Platform configuration
- */
-
 import { useState } from 'react'
 import { motion } from 'framer-motion'
-import {
-  Settings, User, Bell, Shield, Palette, Globe, Database,
-  Save, ChevronRight, Check,
-} from 'lucide-react'
+import { User, Bell, Shield, Palette, Globe, Save, Check } from 'lucide-react'
 import { Card, Button, SectionHeader, Input, Badge, Divider, Avatar } from '../components/ui'
 import { motionPresets } from '../design/tokens'
 
