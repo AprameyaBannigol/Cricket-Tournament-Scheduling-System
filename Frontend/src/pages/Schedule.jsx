@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { CalendarDays, Clock3, MapPin, Pencil, Users } from 'lucide-react'
+import { CalendarDays, Clock3, MapPin, Pencil, ShieldCheck, Users } from 'lucide-react'
 import { useTournamentSetup } from '../context/TournamentSetupContext'
 
 const viewOptions = ['List', 'Calendar', 'Team-wise', 'Stadium-wise']

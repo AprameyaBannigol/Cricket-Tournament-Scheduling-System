@@ -13,8 +13,8 @@ import com.example.backend.dto.SchedulingResult;
 import com.example.backend.dto.CompleteSchedulingResult;
 import com.example.backend.dto.TournamentInputDTO;
 import com.example.backend.dto.TournamentSchedulingInputDTO;
-import com.example.backend.service.FixtureGenerationService;
 import com.example.backend.service.ScheduleAllocationService;
+import com.example.backend.service.SchedulingService;
 
 import jakarta.validation.Valid;
 
@@ -22,13 +22,13 @@ import jakarta.validation.Valid;
 @RequestMapping("/api/schedule")
 public class ScheduleController {
 
-    private final FixtureGenerationService fixtureGenerationService;
+    private final SchedulingService schedulingService;
     private final ScheduleAllocationService scheduleAllocationService;
 
     public ScheduleController(
-            FixtureGenerationService fixtureGenerationService,
+            SchedulingService schedulingService,
             ScheduleAllocationService scheduleAllocationService) {
-        this.fixtureGenerationService = fixtureGenerationService;
+        this.schedulingService = schedulingService;
         this.scheduleAllocationService = scheduleAllocationService;
     }
 
@@ -37,7 +37,7 @@ public class ScheduleController {
     public SchedulingResult generateFixtures(
             @Valid @RequestBody TournamentInputDTO tournament) {
         try {
-            return fixtureGenerationService.generateFixtures(tournament);
+            return schedulingService.generateFixtures(tournament);
         } catch (IllegalArgumentException exception) {
             throw new ResponseStatusException(
                 HttpStatus.BAD_REQUEST,

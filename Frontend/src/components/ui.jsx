@@ -1,6 +1,14 @@
+/**
+ * ══════════════════════════════════════════════════════════════
+ *  TOURNAMENT HUB — UI Component Library (Light Theme)
+ * ══════════════════════════════════════════════════════════════
+ *  Clean, restrained, enterprise components for cricket management.
+ */
+
 import { forwardRef, useId } from 'react'
 import { motion } from 'framer-motion'
 import { clsx } from 'clsx'
+import { motionPresets } from '../design/tokens'
 
 /* ─── Card ─────────────────────────────────────────────────── */
 export function Card({
