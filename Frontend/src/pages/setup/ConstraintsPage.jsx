@@ -1,23 +1,7 @@
-/**
- * ══════════════════════════════════════════════════════════════
- *  SETUP WORKFLOW — Step 7: Scheduling Constraints
- * ══════════════════════════════════════════════════════════════
- *  Scheduling preferences used in the local setup demonstration.
- */
-
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import {
-  Sparkles,
-  ArrowRight,
-  ArrowLeft,
-  CheckCircle2,
-  ShieldCheck,
-  AlertTriangle,
-  Sliders,
-  Cpu,
-} from 'lucide-react'
+import { ArrowLeft, CheckCircle2 } from 'lucide-react'
 import { Card, Button, Input, SectionHeader, Badge } from '../../components/ui'
 import { useTournamentSetup } from '../../context/TournamentSetupContext'
 import { motionPresets } from '../../design/tokens'

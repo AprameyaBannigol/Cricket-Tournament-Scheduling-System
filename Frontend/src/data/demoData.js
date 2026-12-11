@@ -94,7 +94,6 @@ function buildDemoMatches() {
         status: isFirstResult || isSecondResult ? 'Completed' : 'Scheduled',
         ...(isFirstResult ? { scoreA: 168, oversA: '20.0', scoreB: 154, oversB: '20.0' } : {}),
         ...(isSecondResult ? { scoreA: 142, oversA: '19.2', scoreB: 145, oversB: '18.4' } : {}),
-        ...(matchNumber === 2 ? { conflictDemo: true } : {}),
       })
       matchNumber += 1
     }
@@ -105,6 +104,66 @@ function buildDemoMatches() {
 }
 
 export const demoMatches = buildDemoMatches()
+
+export const demoTournaments = [
+  {
+    id: 'tn-001',
+    name: 'KLE Cricket Championship 2026',
+    sport: 'Cricket',
+    status: 'live',
+    startDate: '2026-11-01',
+    endDate: '2026-11-18',
+    teams: demoTeams.length,
+    matchesPlayed: demoMatches.filter((match) => match.status === 'Completed').length,
+    totalMatches: demoTeams.length * (demoTeams.length - 1) / 2,
+    prize: 'KLE Championship Trophy',
+    format: 'T20 Round Robin',
+    location: 'KLE University Ground',
+    hostInstitution: 'KLE Technological University, Hubballi',
+  },
+  {
+    id: 'tn-002',
+    name: 'University Cricket League (One-Day)',
+    sport: 'Cricket',
+    status: 'upcoming',
+    startDate: '2026-11-22',
+    endDate: '2026-12-05',
+    teams: 8,
+    matchesPlayed: 0,
+    totalMatches: 28,
+    prize: 'Vice-Chancellor Shield',
+    format: '50-Over Round Robin',
+    location: 'University Oval',
+  },
+  {
+    id: 'tn-003',
+    name: 'Inter-Departmental Leather Ball Cup',
+    sport: 'Cricket',
+    status: 'completed',
+    startDate: '2026-10-10',
+    endDate: '2026-10-25',
+    teams: 8,
+    matchesPlayed: 28,
+    totalMatches: 28,
+    prize: 'Silver Jubilee Cup',
+    format: 'T20 Knockout',
+    location: 'Dharwad Sports Complex',
+  },
+  {
+    id: 'tn-004',
+    name: 'All-India Inter-University Zonal',
+    sport: 'Cricket',
+    status: 'upcoming',
+    startDate: '2026-12-10',
+    endDate: '2026-12-24',
+    teams: 16,
+    matchesPlayed: 0,
+    totalMatches: 28,
+    prize: 'AIU Gold Cup',
+    format: 'Zonal Knockouts',
+    location: 'Hubli Cricket Stadium',
+  },
+]
 
 export const demoScheduleVersions = [
   { id: 'version-1', label: 'Initial fixture draft', createdAt: '2026-11-01T10:00:00.000Z', matchCount: demoMatches.length, matches: demoMatches },

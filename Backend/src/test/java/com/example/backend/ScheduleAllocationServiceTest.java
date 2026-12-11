@@ -8,6 +8,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -231,6 +232,55 @@ class ScheduleAllocationServiceTest {
 
         assertEquals(Status.NO_FEASIBLE_SCHEDULE, result.status());
         assertTrue(result.matches().isEmpty());
+    }
+
+    @Test
+    void usesPlayingOrderNotMatchNumberForDirectedTravel() {
+        LocalDate second = FIRST_DAY.plusDays(1);
+        LocalDate last = FIRST_DAY.plusDays(4);
+        // Officials force round 2 to be played first (ground A), then round 1 (B), then round 3 (A).
+        List<OfficialDTO> officials = List.of(
+            official(1, List.of(1), List.of(second)),
+            official(2, List.of(2), List.of(FIRST_DAY)),
+            official(3, List.of(3), List.of(last)));
+
+        CompleteSchedulingResult slowReturn = service().generateSchedule(
+            travelInput(officials, 60, 2000));
+        assertEquals(Status.SCHEDULE_GENERATED, slowReturn.status());
+        assertEquals(FIRST_DAY, slowReturn.matches().get(1).startTime().toLocalDate());
+
+        // Only 1380 minutes separate the first two matches, so a 2000 minute outward trip cannot fit.
+        CompleteSchedulingResult slowOutward = service().generateSchedule(
+            travelInput(officials, 2000, 60));
+        assertEquals(Status.NO_FEASIBLE_SCHEDULE, slowOutward.status());
+    }
+
+    @Test
+    void reportsNullEligibleRoundAsInvalidInput() {
+        OfficialDTO official = new OfficialDTO(1L, "Official 1",
+            List.of(window(FIRST_DAY, "08:00", "20:00")), Collections.singletonList(null));
+
+        CompleteSchedulingResult result = service().generateSchedule(input(
+            2, dates(1), List.of(LocalTime.of(10, 0)),
+            0, false, 0, List.of(), List.of(official)));
+
+        assertEquals(Status.INVALID_INPUT, result.status());
+    }
+
+    private TournamentSchedulingInputDTO travelInput(
+            List<OfficialDTO> officials, int minutesFromAToB, int minutesFromBToA) {
+        List<LocalDate> days = List.of(FIRST_DAY, FIRST_DAY.plusDays(1), FIRST_DAY.plusDays(4));
+        TournamentSchedulingInputDTO request = input(
+            3, days, List.of(LocalTime.of(10, 0)), 0, true, 0,
+            List.of(new VenueTravelTimeDTO(1L, 2L, minutesFromAToB),
+                new VenueTravelTimeDTO(2L, 1L, minutesFromBToA)),
+            officials);
+        return copyWithStadiums(request, List.of(
+            new StadiumDTO(1L, "A", List.of(
+                window(days.get(0), "08:00", "18:00"),
+                window(days.get(2), "08:00", "18:00")), List.of(60)),
+            new StadiumDTO(2L, "B", List.of(
+                window(days.get(1), "08:00", "18:00")), List.of(60))));
     }
 
     @Test

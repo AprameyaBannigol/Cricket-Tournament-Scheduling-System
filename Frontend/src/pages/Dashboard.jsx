@@ -1,12 +1,3 @@
-/**
- * ══════════════════════════════════════════════════════════════
- *  TOURNAMENT HUB — Refactored Clean Dashboard
- * ══════════════════════════════════════════════════════════════
- *  Clean, balanced, commercial sports-tech SaaS interface.
- *  Structured header, 4 uniform KPI cards, compact 7-step setup
- *  checklist, next 4 upcoming fixtures, and compact venue overview.
- */
-
 import { Link, useNavigate } from 'react-router-dom'
 import {
   Trophy,
@@ -22,7 +13,6 @@ import {
   Plus,
   AlertCircle,
   Calendar,
-  FileCheck,
 } from 'lucide-react'
 import {
   Card,
@@ -204,7 +194,7 @@ export default function Dashboard() {
           <ProgressBar
             value={stats.completed}
             max={stats.total}
-            color={stats.isReady ? 'emerald' : 'emerald'}
+            color="emerald"
             height="h-2"
           />
         </div>
