@@ -1,14 +1,7 @@
-/**
- * ══════════════════════════════════════════════════════════════
- *  SETUP WORKFLOW — Step 1: Tournament Details
- * ══════════════════════════════════════════════════════════════
- *  Dedicated form for tournament identity, sanctioning and rules.
- */
-
 import { useCallback, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { Trophy, ArrowRight, ArrowLeft } from 'lucide-react'
+import { ArrowRight, ArrowLeft } from 'lucide-react'
 import { getTournament, updateTournament as updateLiveTournament } from '../../api/tournaments'
 import { useApiResource } from '../../api/useApiResource'
 import TournamentRequestStatus from '../../components/TournamentRequestStatus'

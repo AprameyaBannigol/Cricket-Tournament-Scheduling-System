@@ -1,23 +1,7 @@
-/**
- * ══════════════════════════════════════════════════════════════
- *  SETUP WORKFLOW — Step 3: Match Configuration
- * ══════════════════════════════════════════════════════════════
- *  Dedicated form for cricket match formats, overs, powerplays,
- *  innings break intervals and points systems.
- */
-
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import {
-  Swords,
-  ArrowRight,
-  ArrowLeft,
-  CheckCircle2,
-  Clock,
-  Settings2,
-  Shield,
-} from 'lucide-react'
+import { ArrowRight, ArrowLeft } from 'lucide-react'
 import { Card, Button, Input, SectionHeader, Badge } from '../../components/ui'
 import { useTournamentSetup } from '../../context/TournamentSetupContext'
 import { motionPresets } from '../../design/tokens'

@@ -1,24 +1,7 @@
-/**
- * ══════════════════════════════════════════════════════════════
- *  SETUP WORKFLOW — Step 6: Availability Configuration
- * ══════════════════════════════════════════════════════════════
- *  Dedicated form for venue blackout days, match slot windows,
- *  and pitch rolling intervals.
- */
-
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import {
-  CalendarDays,
-  Clock,
-  ArrowRight,
-  ArrowLeft,
-  CheckCircle2,
-  Calendar,
-  AlertTriangle,
-  Info,
-} from 'lucide-react'
+import { ArrowRight, ArrowLeft } from 'lucide-react'
 import { Card, Button, Input, SectionHeader, Badge } from '../../components/ui'
 import { useTournamentSetup } from '../../context/TournamentSetupContext'
 import { motionPresets } from '../../design/tokens'
