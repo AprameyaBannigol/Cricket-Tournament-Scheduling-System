@@ -75,6 +75,7 @@ public class TournamentSchedulingDataLoader {
         this.venueTravelTimeRepository = venueTravelTimeRepository;
     }
 
+    // Loads persisted tournament setup and converts it into the scheduler's input DTO.
     @Transactional(readOnly = true)
     public TournamentSchedulingInputDTO loadForTournament(Long tournamentId) {
         if (tournamentId == null || tournamentId <= 0) {
@@ -224,6 +225,7 @@ public class TournamentSchedulingDataLoader {
         return availabilityQuery.apply(resourceIds);
     }
 
+    // Removes saved blackout windows from each available window before scheduling.
     private Map<Long, List<AvailabilityDTO>> availabilityByResource(
             List<Availability> rows,
             Function<Availability, Long> resourceIdExtractor) {

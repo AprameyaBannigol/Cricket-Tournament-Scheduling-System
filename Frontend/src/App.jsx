@@ -108,6 +108,7 @@ function RequireViewer({ children }) {
   return children
 }
 
+// Route guards improve navigation; Spring Security enforces permissions on API requests.
 function RequireRoles({ roles, children }) {
   const auth = useAuth()
   const location = useLocation()

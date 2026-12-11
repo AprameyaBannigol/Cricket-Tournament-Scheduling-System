@@ -15,6 +15,7 @@ public class PermissionService {
         this.jdbc = jdbc;
     }
 
+    // ADMIN can manage any tournament; ORGANIZER must have its database assignment.
     public boolean canManageTournament(Authentication authentication, Long tournamentId) {
         if (authentication == null || !authentication.isAuthenticated()) return false;
         if (has(authentication, AppRole.ADMIN)) return true;
@@ -24,6 +25,7 @@ public class PermissionService {
                 Boolean.class, userId(authentication), tournamentId));
     }
 
+    // Checks ADMIN access, organizer tournament ownership, or a manager's team assignment.
     public boolean canManageTeam(Authentication authentication, Long teamId) {
         if (authentication == null || !authentication.isAuthenticated()) return false;
         if (has(authentication, AppRole.ADMIN)) return true;
@@ -54,6 +56,7 @@ public class PermissionService {
                 Boolean.class, uid, resourceId, tournamentId));
     }
 
+    // Limits team managers to fixtures involving one of their assigned teams.
     public boolean canManageFixture(Authentication authentication, Long tournamentId, Long fixtureId) {
         if (canManageTournament(authentication, tournamentId)) return true;
         if (!has(authentication, AppRole.TEAM_MANAGER)) return false;

@@ -53,6 +53,7 @@ public class TournamentStatisticsService {
         this.matches = matches;
     }
 
+    // Calculates standings once per fixture using its persisted result and match configuration.
     @Transactional(readOnly = true)
     public List<StandingsRow> standings(Long tournamentId) {
         requireTournament(tournamentId);
@@ -116,6 +117,7 @@ public class TournamentStatisticsService {
         return rows;
     }
 
+    // Builds tournament totals from fixtures and results, not from every schedule version.
     @Transactional(readOnly = true)
     public TournamentAnalytics analytics(Long tournamentId) {
         requireTournament(tournamentId);
@@ -207,10 +209,12 @@ public class TournamentStatisticsService {
         record.runsAgainst += runs;
         record.ballsBowled += inningsBalls(overs, wickets, config);
     }
+    // An all-out innings uses the configured full allocation; otherwise use balls actually faced.
     private static long inningsBalls(java.math.BigDecimal overs, int wickets, MatchConfiguration config) {
         if (wickets >= 10 && config != null) return config.getOversPerInnings() * 6L;
         return cricketBalls(overs);
     }
+    // Converts stored overs notation to legal balls without treating it as a decimal fraction.
     static long cricketBalls(java.math.BigDecimal overs) {
         BigDecimal value = overs.stripTrailingZeros();
         int completeOvers = value.intValue();

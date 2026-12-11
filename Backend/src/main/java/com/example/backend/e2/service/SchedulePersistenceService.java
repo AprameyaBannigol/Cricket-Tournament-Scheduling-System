@@ -63,6 +63,7 @@ public class SchedulePersistenceService {
         this.assignments = assignments;
     }
 
+    // Saves a schedule version and its matches and officials in one transaction.
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Long saveSchedule(Long tournamentId, String versionName, CompleteSchedulingResult result) {
         validateResult(tournamentId, versionName, result);
@@ -152,6 +153,7 @@ public class SchedulePersistenceService {
             });
     }
 
+    // Reuses the tournament's fixture row or inserts it once for this round and team pair.
     private Fixture resolveFixture(Long tournamentId, MatchFixture pairing) {
         return fixtures.findByPair(tournamentId, pairing.round(), pairing.team1Id(), pairing.team2Id())
             .orElseGet(() -> {

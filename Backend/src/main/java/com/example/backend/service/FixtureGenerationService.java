@@ -15,6 +15,7 @@ import com.example.backend.dto.TournamentInputDTO;
 @Service
 public class FixtureGenerationService implements SchedulingService {
 
+    // Uses the circle method to make one round-robin fixture for every team pair.
     @Override
     public SchedulingResult generateFixtures(TournamentInputDTO tournament) {
         if (tournament == null || tournament.tournamentId() == null
@@ -55,6 +56,7 @@ public class FixtureGenerationService implements SchedulingService {
 
         for (int round = 0; round < n - 1; round++) {
             for (int i = 0; i < n / 2; i++) {
+                // Pair teams from opposite ends of the current rotation.
                 TeamDTO team1 = rotating.get(i);
                 TeamDTO team2 = rotating.get(n - 1 - i);
 

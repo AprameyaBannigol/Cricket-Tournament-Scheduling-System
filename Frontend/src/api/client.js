@@ -7,6 +7,7 @@ export class ApiError extends Error {
   }
 }
 
+// Sends API requests with the session cookie and adds the CSRF token to writes.
 export async function requestJson(path, { method = 'GET', body, signal } = {}) {
   const headers = { Accept: 'application/json' }
   if (body !== undefined) headers['Content-Type'] = 'application/json'

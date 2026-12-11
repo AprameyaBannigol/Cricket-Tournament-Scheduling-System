@@ -44,6 +44,7 @@ public class ScheduleAllocationService {
         this.searchProperties = searchProperties;
     }
 
+    // Builds candidates, searches for a conflict-free assignment, then validates the full schedule.
     public CompleteSchedulingResult generateSchedule(TournamentSchedulingInputDTO input) {
         long startNanos = System.nanoTime();
         SearchPreparation preparation = prepareSearch(input, startNanos);
@@ -222,6 +223,7 @@ public class ScheduleAllocationService {
             input.teams().forEach(team -> teams.put(team.id(), team));
         }
 
+        // Lists every resource and time combination that passes the local availability checks.
         private void generateCandidates() {
             List<LocalTime> slots = input.availableTimeSlots().stream().sorted().toList();
             List<StadiumDTO> orderedStadiums = input.stadiums().stream()
@@ -290,6 +292,7 @@ public class ScheduleAllocationService {
             }
         }
 
+        // Chooses the required number of eligible officials for one match candidate.
         private void addOfficialCombinations(
                 MatchFixture fixture,
                 LocalDateTime start,
@@ -323,6 +326,7 @@ public class ScheduleAllocationService {
             }
         }
 
+        // Recursively assigns one fixture at a time and backtracks when later choices conflict.
         private boolean solve() {
             if (expired()) {
                 limitReached = true;
@@ -391,6 +395,7 @@ public class ScheduleAllocationService {
             return false;
         }
 
+        // Rejects a candidate that clashes with any match already assigned in the search.
         private boolean isFeasible(Candidate candidate) {
             for (Candidate previous : assigned.values()) {
                 if (candidate.stadium.id().equals(previous.stadium.id())
@@ -436,6 +441,7 @@ public class ScheduleAllocationService {
             return Math.max(input.constraints().minimumTravelMinutes(), venueTravel);
         }
 
+        // Orders valid options as a heuristic; feasibility checks still decide what is allowed.
         private Comparator<Candidate> candidateOrder() {
             return Comparator
                 .comparingLong(this::flexibilityCost)

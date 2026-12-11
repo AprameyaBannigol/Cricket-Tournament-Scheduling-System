@@ -54,6 +54,7 @@ public class SecurityConfiguration {
         return csrf;
     }
 
+    // Keeps public access read-only while requiring a session for all other API operations.
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, SecurityContextRepository contextRepository,
             CookieCsrfTokenRepository csrf) throws Exception {

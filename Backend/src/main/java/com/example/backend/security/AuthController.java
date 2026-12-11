@@ -49,6 +49,7 @@ public class AuthController {
     @GetMapping("/csrf")
     public CsrfResponse csrf(CsrfToken token) { return new CsrfResponse(token.getToken()); }
 
+    // Authenticates credentials, verifies the selected role, and saves that role in the session.
     @PostMapping("/login")
     public ResponseEntity<?> login(@Valid @RequestBody LoginRequest request,
             HttpServletRequest servletRequest, HttpServletResponse servletResponse) {

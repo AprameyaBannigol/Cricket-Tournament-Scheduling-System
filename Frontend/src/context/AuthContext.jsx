@@ -8,6 +8,7 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
+  // Restores the current session from the backend when the app starts or refreshes.
   const refresh = useCallback(async () => {
     setLoading(true)
     try {
@@ -23,6 +24,7 @@ export function AuthProvider({ children }) {
 
   useEffect(() => { refresh() }, [refresh])
 
+  // Sends the chosen role with credentials; backend authorization remains authoritative.
   const login = useCallback(async (email, password, selectedRole) => {
     setError('')
     const current = await requestJson('/api/auth/login', { method: 'POST', body: { email, password, selectedRole } })

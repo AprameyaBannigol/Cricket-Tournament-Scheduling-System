@@ -67,6 +67,7 @@ public class MatchResultService {
         return map(match);
     }
 
+    // Validates and upserts one result on the fixture so schedule versions do not duplicate it.
     @Transactional
     public TournamentMatchResult save(Long tournamentId, Long fixtureId, MatchResultRequest request) {
         requireTournament(tournamentId);
@@ -130,6 +131,7 @@ public class MatchResultService {
         if (id == null || id < 1) throw new IllegalArgumentException("Tournament ID must be positive");
         tournaments.findById(id).orElseThrow(() -> new EntityNotFoundException("Tournament not found: " + id));
     }
+    // Checks cricket over notation against the saved per-innings overs limit.
     private static void validateOvers(String value, int limit) {
         if (value == null || !value.matches("\\d{1,3}(\\.[0-5])?"))
             throw new IllegalArgumentException("Overs must use cricket notation such as 17.3");
@@ -139,6 +141,7 @@ public class MatchResultService {
         if (overs > limit || (overs == limit && balls > 0))
             throw new IllegalArgumentException("Overs must be greater than zero and no more than " + limit);
     }
+    // Converts cricket notation such as 17.3 into 17*6+3 legal balls.
     private static int oversToBalls(String value) {
         String[] parts = value.split("\\.");
         return Integer.parseInt(parts[0]) * 6 + (parts.length == 1 ? 0 : Integer.parseInt(parts[1]));

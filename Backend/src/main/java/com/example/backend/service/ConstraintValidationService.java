@@ -27,6 +27,7 @@ import com.example.backend.dto.VenueTravelTimeDTO;
 @Service
 public class ConstraintValidationService {
 
+    // Checks required tournament dates, resources, availability, durations and configured constraints.
     public List<SchedulingConflictDTO> validateInput(TournamentSchedulingInputDTO input) {
         List<SchedulingConflictDTO> errors = new ArrayList<>();
         if (input == null) {
@@ -150,6 +151,7 @@ public class ConstraintValidationService {
         return List.copyOf(errors);
     }
 
+    // Rechecks every returned fixture and its assigned resources before a schedule is accepted.
     public List<String> validateSchedule(
             TournamentSchedulingInputDTO input,
             List<MatchFixture> fixtures,
@@ -238,6 +240,7 @@ public class ConstraintValidationService {
         return List.copyOf(errors);
     }
 
+    // Validates recovery settings and all directed stadium travel-time entries.
     private void validateConstraints(
             SchedulingConstraintsDTO constraints,
             Set<Long> stadiumIds,
@@ -296,6 +299,7 @@ public class ConstraintValidationService {
         }
     }
 
+    // Requires explicit, well-formed availability windows for each scheduling resource.
     private void validateAvailability(
             List<AvailabilityDTO> availability,
             String resource,
@@ -314,6 +318,7 @@ public class ConstraintValidationService {
         }
     }
 
+    // Finds overlapping bookings, insufficient team recovery, and insufficient venue travel gaps.
     private void validateResourceConflicts(
             TournamentSchedulingInputDTO input,
             List<ScheduledMatchDTO> schedule,
