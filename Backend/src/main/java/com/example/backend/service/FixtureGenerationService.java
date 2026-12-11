@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 
 import org.springframework.stereotype.Service;
 
@@ -14,31 +13,69 @@ import com.example.backend.dto.TeamDTO;
 import com.example.backend.dto.TournamentInputDTO;
 
 @Service
-public class FixtureGenerationService {
+public class FixtureGenerationService implements SchedulingService {
 
-    // Circle method: the first team stays fixed while the others rotate one place each round.
+    // Uses the circle method to make one round-robin fixture for every team pair.
+    @Override
     public SchedulingResult generateFixtures(TournamentInputDTO tournament) {
-        validateTeams(tournament);
-
-        List<TeamDTO> circle = new ArrayList<>(tournament.teams());
-        circle.sort(Comparator.comparing(TeamDTO::id));
-        if (circle.size() % 2 != 0) {
-            circle.add(null); // The team paired with null has a bye that round.
+        if (tournament == null || tournament.tournamentId() == null
+                || tournament.tournamentId() <= 0 || tournament.teams() == null) {
+            throw new IllegalArgumentException("Tournament and teams are required");
         }
 
-        int rounds = roundCount(tournament.teams().size());
-        int lastPosition = circle.size() - 1;
-        List<MatchFixture> fixtures = new ArrayList<>();
-        for (int round = 1; round <= rounds; round++) {
-            for (int i = 0; i < circle.size() / 2; i++) {
-                TeamDTO team1 = circle.get(i);
-                TeamDTO team2 = circle.get(lastPosition - i);
-                if (team1 != null && team2 != null) {
-                    fixtures.add(new MatchFixture(round, fixtures.size() + 1,
-                        team1.id(), team1.name(), team2.id(), team2.name()));
-                }
+        HashSet<Long> teamIds = new HashSet<>();
+        for (TeamDTO team : tournament.teams()) {
+            if (team == null || team.id() == null || team.name() == null
+                    || team.id() <= 0 || team.name().isBlank()) {
+                throw new IllegalArgumentException(
+                    "Each team requires a positive ID and nonblank name"
+                );
             }
-            circle.add(1, circle.removeLast());
+            if (!teamIds.add(team.id())) {
+                throw new IllegalArgumentException("Team IDs must be unique");
+            }
+        }
+
+        List<TeamDTO> teams = tournament.teams().stream()
+            .sorted(Comparator.comparing(TeamDTO::id))
+            .toList();
+
+        if (teams.size() < 2) {
+            throw new IllegalArgumentException("At least two teams are required");
+        }
+
+        // An odd team count requires one BYE per round.
+        List<TeamDTO> rotating = new ArrayList<>(teams);
+        if (rotating.size() % 2 != 0) {
+            rotating.add(null);
+        }
+
+        int n = rotating.size();
+        int matchNumber = 1;
+        List<MatchFixture> fixtures = new ArrayList<>();
+
+        for (int round = 0; round < n - 1; round++) {
+            for (int i = 0; i < n / 2; i++) {
+                // Pair teams from opposite ends of the current rotation.
+                TeamDTO team1 = rotating.get(i);
+                TeamDTO team2 = rotating.get(n - 1 - i);
+
+                if (team1 == null || team2 == null) {
+                    continue;
+                }
+
+                fixtures.add(new MatchFixture(
+                    round + 1,
+                    matchNumber++,
+                    team1.id(),
+                    team1.name(),
+                    team2.id(),
+                    team2.name()
+                ));
+            }
+
+            // Circle-method rotation: keep first position fixed.
+            rotating.add(1, rotating.remove(n - 1));
         }
 
         return new SchedulingResult(
@@ -46,31 +83,5 @@ public class FixtureGenerationService {
             SchedulingResult.Status.FIXTURES_GENERATED,
             List.copyOf(fixtures)
         );
-    }
-
-    // An odd number of teams needs an extra round because one team sits out each time.
-    public static int roundCount(int teamCount) {
-        return teamCount % 2 == 0 ? teamCount - 1 : teamCount;
-    }
-
-    private void validateTeams(TournamentInputDTO tournament) {
-        if (tournament == null || tournament.tournamentId() == null
-                || tournament.tournamentId() <= 0 || tournament.teams() == null) {
-            throw new IllegalArgumentException("Tournament and teams are required");
-        }
-        Set<Long> teamIds = new HashSet<>();
-        for (TeamDTO team : tournament.teams()) {
-            if (team == null || team.id() == null || team.name() == null
-                    || team.id() <= 0 || team.name().isBlank()) {
-                throw new IllegalArgumentException(
-                    "Each team requires a positive ID and nonblank name");
-            }
-            if (!teamIds.add(team.id())) {
-                throw new IllegalArgumentException("Team IDs must be unique");
-            }
-        }
-        if (teamIds.size() < 2) {
-            throw new IllegalArgumentException("At least two teams are required");
-        }
     }
 }
