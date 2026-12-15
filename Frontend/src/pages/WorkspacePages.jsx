@@ -397,7 +397,7 @@ export function LoginPage() {
         <h1>Choose your role</h1>
         <p>Select how you use CricCraft to continue to sign in.</p>
         <div className="login-role-grid">
-          {loginRoles.map(({ role, label, description }) => {
+          {loginRoles.map(({ role, description }) => {
             const Icon = roleIcons[role]
             return <Link className="login-role-card" to={`/login/${role.toLowerCase().replaceAll('_', '-')}`} key={role}>
               <span className="login-role-icon"><Icon size={18} strokeWidth={1.8} /></span>

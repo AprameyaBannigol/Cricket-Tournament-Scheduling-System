@@ -53,11 +53,6 @@ export default function CreateTournamentModal() {
     navigate('/setup/details')
   }
 
-  const handleLoadCollegiateDemo = () => {
-    loadPreset('inProgress')
-    setCreateModalOpen(false)
-  }
-
   return (
     <AnimatePresence>
       <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
