@@ -43,7 +43,8 @@ import jakarta.persistence.EntityNotFoundException;
 @Service
 public class TournamentSchedulingDataLoader {
 
-    private static final ZoneId TOURNAMENT_TIME_ZONE = ZoneId.of("Asia/Kolkata");
+    // Match start and end times are stored as local times in this zone.
+    public static final ZoneId TOURNAMENT_TIME_ZONE = ZoneId.of("Asia/Kolkata");
     private static final int VENUE_BUFFER_MINUTES = 0;
     static final int OFFICIALS_REQUIRED_PER_MATCH = 3;
 

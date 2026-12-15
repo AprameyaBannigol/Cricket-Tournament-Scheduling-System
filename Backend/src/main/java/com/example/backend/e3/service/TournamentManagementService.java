@@ -1,5 +1,6 @@
 package com.example.backend.e3.service;
 
+import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -8,10 +9,12 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.example.backend.e2.entity.Availability;
 import com.example.backend.e2.entity.Official;
 import com.example.backend.e2.entity.Stadium;
 import com.example.backend.e2.entity.Team;
 import com.example.backend.e2.entity.Tournament;
+import com.example.backend.e2.repository.AvailabilityRepository;
 import com.example.backend.e2.repository.OfficialRepository;
 import com.example.backend.e2.repository.StadiumRepository;
 import com.example.backend.e2.repository.TeamRepository;
@@ -31,13 +34,15 @@ public class TournamentManagementService {
     private final TeamRepository teams;
     private final StadiumRepository stadiums;
     private final OfficialRepository officials;
+    private final AvailabilityRepository availability;
 
     public TournamentManagementService(TournamentRepository tournaments, TeamRepository teams,
-            StadiumRepository stadiums, OfficialRepository officials) {
+            StadiumRepository stadiums, OfficialRepository officials, AvailabilityRepository availability) {
         this.tournaments = tournaments;
         this.teams = teams;
         this.stadiums = stadiums;
         this.officials = officials;
+        this.availability = availability;
     }
 
     @Transactional
@@ -57,8 +62,13 @@ public class TournamentManagementService {
 
     @Transactional
     public TournamentRequest.Response updateTournament(Long tournamentId, TournamentRequest request) {
-        Tournament tournament = requireTournament(tournamentId);
+        requirePositiveId(tournamentId, "Tournament");
+        // Same lock as availability saves, so a date change cannot interleave with one.
+        Tournament tournament = tournaments.findForConfigurationUpdate(tournamentId)
+            .orElseThrow(() -> new EntityNotFoundException("Tournament not found: " + tournamentId));
         apply(tournament, request);
+        // Throwing here rolls back the transaction, so the date change above is not saved.
+        requireAvailabilityWithin(tournamentId, request.startDate(), request.endDate());
         return toResponse(tournament);
     }
 
@@ -156,6 +166,27 @@ public class TournamentManagementService {
     private void requirePositiveId(Long id, String resource) {
         if (id <= 0) {
             throw new IllegalArgumentException(resource + " ID must be positive");
+        }
+    }
+
+    // Rejects new dates that would leave saved availability windows outside the tournament.
+    private void requireAvailabilityWithin(Long tournamentId, LocalDate start, LocalDate end) {
+        if (start == null && end == null) return;
+        List<Long> teamIds = teams.findAllByTournament_TournamentId(tournamentId).stream()
+            .map(Team::getTeamId).toList();
+        List<Long> stadiumIds = stadiums.findAllByTournament_TournamentId(tournamentId).stream()
+            .map(Stadium::getStadiumId).toList();
+        List<Long> officialIds = officials.findAllByTournament_TournamentId(tournamentId).stream()
+            .map(Official::getOfficialId).toList();
+        List<Availability> windows = new java.util.ArrayList<>();
+        if (!teamIds.isEmpty()) windows.addAll(availability.findAllByTeam_TeamIdIn(teamIds));
+        if (!stadiumIds.isEmpty()) windows.addAll(availability.findAllByStadium_StadiumIdIn(stadiumIds));
+        if (!officialIds.isEmpty()) windows.addAll(availability.findAllByOfficial_OfficialIdIn(officialIds));
+        boolean outside = windows.stream().map(Availability::getAvailableDate).anyMatch(date ->
+            date != null && ((start != null && date.isBefore(start)) || (end != null && date.isAfter(end))));
+        if (outside) {
+            throw new IllegalArgumentException(
+                "Saved availability falls outside the new tournament dates; update that availability first");
         }
     }
 

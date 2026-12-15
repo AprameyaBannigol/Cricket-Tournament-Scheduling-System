@@ -26,10 +26,12 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import com.example.backend.e2.controller.ApiExceptionHandler;
+import com.example.backend.e2.entity.Availability;
 import com.example.backend.e2.entity.Official;
 import com.example.backend.e2.entity.Stadium;
 import com.example.backend.e2.entity.Team;
 import com.example.backend.e2.entity.Tournament;
+import com.example.backend.e2.repository.AvailabilityRepository;
 import com.example.backend.e2.repository.OfficialRepository;
 import com.example.backend.e2.repository.StadiumRepository;
 import com.example.backend.e2.repository.TeamRepository;
@@ -45,6 +47,7 @@ class TournamentManagementControllerTest {
     private final TeamRepository teams = mock(TeamRepository.class);
     private final StadiumRepository stadiums = mock(StadiumRepository.class);
     private final OfficialRepository officials = mock(OfficialRepository.class);
+    private final AvailabilityRepository availability = mock(AvailabilityRepository.class);
     private final Tournament tournament = new Tournament();
     private MockMvc mvc;
 
@@ -53,9 +56,10 @@ class TournamentManagementControllerTest {
         tournament.setTournamentId(10L);
         tournament.setName("CricCraft Cup");
         when(tournaments.findById(10L)).thenReturn(Optional.of(tournament));
+        when(tournaments.findForConfigurationUpdate(10L)).thenReturn(Optional.of(tournament));
         when(tournaments.existsById(10L)).thenReturn(true);
         mvc = MockMvcBuilders.standaloneSetup(new TournamentManagementController(
-                new TournamentManagementService(tournaments, teams, stadiums, officials)))
+                new TournamentManagementService(tournaments, teams, stadiums, officials, availability)))
             .setControllerAdvice(new ApiExceptionHandler())
             .build();
     }
@@ -251,6 +255,32 @@ class TournamentManagementControllerTest {
         mvc.perform(put(TOURNAMENT + "/" + collection + "/99").contentType(MediaType.APPLICATION_JSON)
                 .content(body))
             .andExpect(status().isOk()).andExpect(jsonPath("$.tournamentId").value(10));
+    }
+
+    @Test
+    void rejectsDateChangeThatLeavesSavedAvailabilityOutsideTournament() throws Exception {
+        tournament.setStartDate(java.time.LocalDate.of(2026, 12, 1));
+        tournament.setEndDate(java.time.LocalDate.of(2026, 12, 10));
+        Team team = new Team();
+        team.setTeamId(20L);
+        team.setTournament(tournament);
+        Availability window = new Availability();
+        window.setTeam(team);
+        window.setAvailableDate(java.time.LocalDate.of(2026, 12, 8));
+        when(teams.findAllByTournament_TournamentId(10L)).thenReturn(List.of(team));
+        when(availability.findAllByTeam_TeamIdIn(List.of(20L))).thenReturn(List.of(window));
+
+        mvc.perform(put(TOURNAMENT).contentType(MediaType.APPLICATION_JSON).content("""
+                {"name":"CricCraft Cup","startDate":"2026-12-01","endDate":"2026-12-05"}
+                """))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.message").value(
+                "Saved availability falls outside the new tournament dates; update that availability first"));
+        mvc.perform(put(TOURNAMENT).contentType(MediaType.APPLICATION_JSON).content("""
+                {"name":"CricCraft Cup","startDate":"2026-12-01","endDate":"2026-12-08"}
+                """))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.endDate").value("2026-12-08"));
     }
 
     @Test

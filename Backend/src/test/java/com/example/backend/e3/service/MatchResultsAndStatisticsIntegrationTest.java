@@ -143,6 +143,38 @@ class MatchResultsAndStatisticsIntegrationTest {
     }
 
     @Test
+    void matchListUsesNewestScheduleVersionPerFixture() throws Exception {
+        mvc.perform(get(base + "/matches")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(4))
+            .andExpect(jsonPath("$[0].fixtureId").value(firstFixture.getFixtureId().intValue()))
+            .andExpect(jsonPath("$[0].versionName").value("Revised version"))
+            .andExpect(jsonPath("$[0].stadium").value("Second Ground"));
+        mvc.perform(get(resultPath(firstFixture))).andExpect(status().isOk())
+            .andExpect(jsonPath("$.versionName").value("Revised version"));
+    }
+
+    @Test
+    void analyticsCountsRunsAndWicketsOnlyFromPlayedMatches() throws Exception {
+        mvc.perform(put(resultPath(firstFixture)).contentType(MediaType.APPLICATION_JSON)
+                .content(result("NO_RESULT", 30, 1, "5.0", 0, 0, "0.0")))
+            .andExpect(status().isOk());
+        mvc.perform(put(resultPath(secondFixture)).contentType(MediaType.APPLICATION_JSON)
+                .content(result("COMPLETED", 50, 3, "8.0", 40, 1, "8.0")))
+            .andExpect(status().isOk());
+        mvc.perform(get(base + "/analytics")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.totalRuns").value(90))
+            .andExpect(jsonPath("$.totalWickets").value(4));
+    }
+
+    @Test
+    void oversAboveLimitReportsTheConfiguredLimit() throws Exception {
+        mvc.perform(put(resultPath(firstFixture)).contentType(MediaType.APPLICATION_JSON)
+                .content(result("COMPLETED", 100, 2, "20.1", 99, 5, "19.0")))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.message").value("Overs cannot exceed the configured limit of 20"));
+    }
+
+    @Test
     void rejectsInvalidScoresWicketsOversAndTournamentOwnership() throws Exception {
         mvc.perform(put(resultPath(firstFixture)).contentType(MediaType.APPLICATION_JSON)
                 .content(result("COMPLETED", 100, 11, "20.0", 99, 5, "19.0")))
