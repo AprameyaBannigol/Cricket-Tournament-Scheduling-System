@@ -47,6 +47,25 @@ function resourceApi(collection, idField, fromDto, toDto) {
 
 const textOrNull = (value) => value === '' ? null : (value ?? null)
 
+function coordinateOrNull(value, limit, label) {
+  if (value === '' || value == null) return null
+  const number = Number(value)
+  if (!Number.isFinite(number) || number < -limit || number > limit) {
+    throw new Error(`${label} must be a number from -${limit} to ${limit}.`)
+  }
+  return number
+}
+
+// Weather forecasts need both coordinates, so a half-filled location is rejected before saving.
+function stadiumLocation(stadium) {
+  const latitude = coordinateOrNull(stadium.latitude, 90, 'Latitude')
+  const longitude = coordinateOrNull(stadium.longitude, 180, 'Longitude')
+  if ((latitude === null) !== (longitude === null)) {
+    throw new Error('Enter both latitude and longitude, or leave both empty.')
+  }
+  return { latitude, longitude }
+}
+
 function integerOrNull(value, minimum, label) {
   if (value === '' || value == null) return null
   const number = Number(value)
@@ -85,6 +104,8 @@ export const stadiumApi = resourceApi('stadiums', 'stadiumId', (dto) => ({
   floodlights: dto.floodlights,
   curator: dto.curator,
   availabilityStatus: dto.availabilityStatus?.toLowerCase() ?? '',
+  latitude: dto.latitude ?? null,
+  longitude: dto.longitude ?? null,
 }), (stadium) => ({
   name: stadium.name.trim(),
   shortName: textOrNull(stadium.shortName),
@@ -94,6 +115,7 @@ export const stadiumApi = resourceApi('stadiums', 'stadiumId', (dto) => ({
   floodlights: stadium.floodlights ?? null,
   curator: textOrNull(stadium.curator),
   availabilityStatus: textOrNull(stadium.availabilityStatus?.toUpperCase()),
+  ...stadiumLocation(stadium),
 }))
 
 export const officialApi = resourceApi('officials', 'officialId', (dto) => ({

@@ -1496,3 +1496,30 @@ body {
   .tournament-status-filters { gap: 14px; justify-content: flex-start; }
   .tournament-dates-cell { font-size: 9px; }
 }
+
+/* Match weather */
+.form-hint { margin: -4px 0 0; color: var(--app-muted); font-size: 11px; }
+.weather-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+.weather-summary-tile { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; background: var(--app-surface); border: 1px solid var(--app-border); border-left-width: 3px; border-radius: 8px; }
+.weather-summary-tile span { color: var(--app-muted); font-size: 11px; }
+.weather-summary-tile strong { color: var(--app-text); font-size: 24px; line-height: 1; }
+.weather-summary-tile.risk-high { border-left-color: #e2685c; }
+.weather-summary-tile.risk-medium { border-left-color: #e0b04f; }
+.weather-summary-tile.risk-low { border-left-color: var(--app-green); }
+.weather-table td { vertical-align: middle; }
+.weather-muted { color: var(--app-muted); font-size: 11px; }
+.weather-ground { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.weather-risk { display: inline-flex; align-items: center; min-height: 24px; padding: 0 8px; border: 1px solid transparent; border-radius: 4px; font-size: 11px; white-space: nowrap; }
+.weather-risk.risk-high { color: #f1a197; background: #3a1d1a; border-color: #5a2a25; }
+.weather-risk.risk-medium { color: #f0c77e; background: #352c19; border-color: #4f4124; }
+.weather-risk.risk-low { color: #87d493; background: #17271b; border-color: #294631; }
+.weather-risk.risk-none { color: var(--app-muted); background: transparent; border-color: var(--app-border); margin-right: 6px; }
+.theme-light .weather-risk.risk-high { color: #b3372b; background: #fdf0ee; border-color: #f1c6c0; }
+.theme-light .weather-risk.risk-medium { color: #8a6210; background: #fdf6e6; border-color: #ecd9a8; }
+.theme-light .weather-risk.risk-low { color: #227b38; background: #eff8f0; border-color: #b9d9c0; }
+@media (max-width: 760px) {
+  .weather-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.weather-inline-link { color: var(--app-green-hover); font-weight: 650; text-decoration: none; }
+.weather-inline-link:hover { text-decoration: underline; }
+.demo-notice p { margin: 0; }

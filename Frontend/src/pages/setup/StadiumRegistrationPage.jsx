@@ -5,7 +5,7 @@ import LiveTournamentResources from '../../components/LiveTournamentResources'
 import { useResourceEditor } from '../../components/useResourceEditor'
 import { useTournamentSetup } from '../../context/TournamentSetupContext'
 
-const blankGround = { name: '', shortName: '', type: 'Natural Turf', capacity: '5000', pitches: 1, curator: '', floodlights: true, availabilityStatus: 'available', availability: '09:00–18:00', blackoutDates: '' }
+const blankGround = { name: '', shortName: '', type: 'Natural Turf', capacity: '5000', pitches: 1, curator: '', floodlights: true, availabilityStatus: 'available', availability: '09:00–18:00', blackoutDates: '', latitude: '', longitude: '' }
 
 export default function StadiumRegistrationPage() {
   return <LiveTournamentResources api={stadiumApi} subject="stadiums" View={StadiumsView} />
@@ -58,6 +58,9 @@ function StadiumsView({ activeTournament, selector, records: stadiums, save, rem
             <label>Availability window<input disabled={!demo} value={demo ? form.availability : ''} onChange={(event) => setForm({ ...form, availability: event.target.value })} placeholder={demo ? "09:00–18:00" : "Set in Availability Configuration"} /></label>
             <label>Blackout dates<input disabled={!demo} value={demo ? form.blackoutDates : ''} onChange={(event) => setForm({ ...form, blackoutDates: event.target.value })} placeholder={demo ? "Comma-separated dates" : "Set in Availability Configuration"} /></label>
             <label>Ground status<select value={form.availabilityStatus ?? ''} onChange={(event) => setForm({ ...form, availabilityStatus: event.target.value })}>{!demo && <option value="">Not set</option>}{!demo && currentStatus && !['available', 'maintenance'].includes(currentStatus) && <option>{currentStatus}</option>}<option value="available">Available</option><option value="maintenance">Maintenance</option></select></label>
+            <label>Latitude<input type="number" step="any" min="-90" max="90" inputMode="decimal" placeholder="e.g. 15.8497" value={form.latitude ?? ''} onChange={(event) => setForm({ ...form, latitude: event.target.value })} /></label>
+            <label>Longitude<input type="number" step="any" min="-180" max="180" inputMode="decimal" placeholder="e.g. 74.4977" value={form.longitude ?? ''} onChange={(event) => setForm({ ...form, longitude: event.target.value })} /></label>
+            <p className="form-wide form-hint">Latitude and longitude are optional. Add both to show weather forecasts for this ground.</p>
             <label className="checkbox-field"><input type="checkbox" checked={Boolean(form.floodlights)} onChange={(event) => setForm({ ...form, floodlights: event.target.checked })} /> Floodlights available</label>
           </fieldset>
           {error && <p className="form-message" role="alert">{error}</p>}

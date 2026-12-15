@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { ArrowRight, ArrowUpRight, CalendarDays, Clock3, MapPin, Shield, Users } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, CalendarDays, Clock3, CloudSun, MapPin, Shield, Users } from 'lucide-react'
 import { scheduleApi, scheduleWorkspacePath } from '../api/schedules'
 import { useApiResource } from '../api/useApiResource'
 import { LiveTournamentSelection } from '../components/LiveTournamentResources'
@@ -172,6 +172,7 @@ function SavedScheduleDetail({ tournament, selector, version }) {
         <Link className="button button-primary" to={scheduleWorkspacePath('/schedule/generate', id)}>Generate a new version <CalendarDays size={16} /></Link>
         <Link className="button button-secondary" to={scheduleWorkspacePath('/versions', id, version)}>Schedule versions</Link>
         <Link className="button button-secondary" to={scheduleWorkspacePath('/results', id)}>Match results</Link>
+        <Link className="button button-secondary" to={scheduleWorkspacePath('/weather', id)}><CloudSun size={16} /> Match weather</Link>
       </div>
     </header>
     {request.loading || request.error ? <TournamentRequestStatus {...request} subject="schedule version"

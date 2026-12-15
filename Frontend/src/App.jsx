@@ -29,6 +29,7 @@ import LiveResultsPage from './pages/LiveResultsPage'
 import AnalyticsPage from './pages/Analytics'
 import LiveStandingsPage from './pages/LiveStandingsPage'
 import LiveAnalyticsPage from './pages/LiveAnalyticsPage'
+import LiveWeatherPage from './pages/LiveWeatherPage'
 import SettingsPage from './pages/Settings'
 import AdminDashboardPage from './pages/AdminDashboardPage'
 import OrganizerDashboardPage from './pages/OrganizerDashboardPage'
@@ -152,6 +153,7 @@ export default function App({ demo = false }) {
         {!demo && <Route path="/setup/travel-times" element={<RequireRoles roles={['ADMIN', 'ORGANIZER']}><VenueTravelTimesPage /></RequireRoles>} />}
         {!demo && <Route path="/results" element={<RequireRoles roles={['ADMIN', 'ORGANIZER', 'TEAM_MANAGER']}><LiveResultsPage /></RequireRoles>} />}
 
+        {!demo && <Route path="/weather" element={<LiveWeatherPage />} />}
         <Route path="/standings" element={demo ? <StandingsPage /> : <LiveStandingsPage />} />
         <Route path="/analytics" element={demo ? <AnalyticsPage /> : <LiveAnalyticsPage />} />
 

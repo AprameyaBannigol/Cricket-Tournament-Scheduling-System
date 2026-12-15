@@ -10,13 +10,14 @@ const managementLinks = [
   { label: 'Officials', to: '/officials' },
   { label: 'Generate schedule', to: '/schedule/generate' },
   { label: 'Schedule', to: '/schedule' },
+  { label: 'Match weather', to: '/weather', liveOnly: true },
   { label: 'Match results', to: '/results' },
   { label: 'Conflicts', to: '/schedule/conflicts' },
   { label: 'Standings', to: '/standings' },
   { label: 'Analytics', to: '/analytics' },
 ]
 
-const resourcePaths = new Set(['/teams', '/stadiums', '/officials', '/schedule/generate'])
+const resourcePaths = new Set(['/teams', '/stadiums', '/officials', '/schedule/generate', '/weather'])
 
 export default function Layout({ children, demo }) {
   const { pathname, search } = useLocation()
@@ -58,7 +59,7 @@ export default function Layout({ children, demo }) {
             <details className="manage-menu">
               <summary>Manage <ChevronDown size={14} /></summary>
               <div className="manage-menu-popover">
-                {managementLinks.map((item) => (
+                {managementLinks.filter((item) => !(demo && item.liveOnly)).map((item) => (
                   <Link key={item.to}
                     to={item.to === '/schedule' ? schedulePath : tournamentId && resourcePaths.has(item.to)
                       ? scheduleWorkspacePath(item.to, tournamentId) : item.to}
