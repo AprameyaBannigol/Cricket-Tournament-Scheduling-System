@@ -39,7 +39,9 @@ public class TournamentScheduleController {
         return ResponseEntity.status(HttpStatus.CREATED).body(saved);
     }
 
+    // Readiness runs candidate generation (CPU-heavy), so only the tournament's managers may trigger it.
     @GetMapping("/{tournamentId}/schedules/readiness")
+    @PreAuthorize("@permissions.canManageTournament(authentication,#tournamentId)")
     public ScheduleReadiness readiness(@PathVariable Long tournamentId) {
         return service.readiness(tournamentId);
     }

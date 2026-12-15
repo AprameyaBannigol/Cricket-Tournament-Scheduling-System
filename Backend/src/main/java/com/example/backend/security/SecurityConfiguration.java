@@ -16,6 +16,7 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
@@ -57,8 +58,9 @@ public class SecurityConfiguration {
     // Keeps public access read-only while requiring a session for all other API operations.
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, SecurityContextRepository contextRepository,
-            CookieCsrfTokenRepository csrf) throws Exception {
+            CookieCsrfTokenRepository csrf, AppUserRepository users) throws Exception {
         http
+            .addFilterBefore(new SessionAccountCheckFilter(users), AnonymousAuthenticationFilter.class)
             .cors(Customizer.withDefaults())
             .csrf(config -> config.csrfTokenRepository(csrf))
             .securityContext(context -> context.securityContextRepository(contextRepository))
@@ -66,10 +68,12 @@ public class SecurityConfiguration {
             .authorizeHttpRequests(authorize -> authorize
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                 .requestMatchers("/api/auth/csrf", "/api/auth/login", "/api/auth/me").permitAll()
+                // Must precede the public "schedules/*" rule, which would otherwise match it.
+                .requestMatchers(HttpMethod.GET, "/api/tournaments/*/schedules/readiness").authenticated()
                 .requestMatchers(HttpMethod.GET,
                     "/api/tournaments", "/api/tournaments/*", "/api/tournaments/*/teams",
                     "/api/tournaments/*/stadiums", "/api/tournaments/*/schedules",
-                    "/api/tournaments/*/schedules/*", "/api/tournaments/*/schedules/readiness",
+                    "/api/tournaments/*/schedules/*",
                     "/api/tournaments/*/matches", "/api/tournaments/*/matches/*/result",
                     "/api/tournaments/*/standings", "/api/tournaments/*/analytics",
                     "/api/tournaments/*/officials").permitAll()
