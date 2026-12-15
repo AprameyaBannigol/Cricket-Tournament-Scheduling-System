@@ -76,7 +76,8 @@ public class SecurityConfiguration {
                     "/api/tournaments/*/schedules/*",
                     "/api/tournaments/*/matches", "/api/tournaments/*/matches/*/result",
                     "/api/tournaments/*/standings", "/api/tournaments/*/analytics",
-                    "/api/tournaments/*/officials").permitAll()
+                    "/api/tournaments/*/officials", "/api/tournaments/*/stadiums/*/weather",
+                    "/api/tournaments/*/matches/weather").permitAll()
                 .anyRequest().authenticated())
             .exceptionHandling(errors -> errors
                 .authenticationEntryPoint((request, response, exception) -> writeError(response, 401, "Authentication required"))

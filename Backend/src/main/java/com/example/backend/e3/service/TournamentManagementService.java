@@ -226,6 +226,11 @@ public class TournamentManagementService {
         stadium.setFloodlights(Boolean.TRUE.equals(request.floodlights()));
         stadium.setCurator(request.curator());
         stadium.setAvailabilityStatus(codeOrDefault(request.availabilityStatus(), "AVAILABLE"));
+        if ((request.latitude() == null) != (request.longitude() == null)) {
+            throw new IllegalArgumentException("Provide both latitude and longitude, or neither");
+        }
+        stadium.setLatitude(request.latitude());
+        stadium.setLongitude(request.longitude());
     }
 
     private void apply(Official official, OfficialRequest request) {
@@ -256,7 +261,7 @@ public class TournamentManagementService {
         return new StadiumRequest.Response(stadium.getStadiumId(), stadium.getTournament().getTournamentId(),
             stadium.getName(), stadium.getShortName(), stadium.getGroundType(), stadium.getCapacity(),
             stadium.getNumberOfPitches(), stadium.getFloodlights(), stadium.getCurator(),
-            stadium.getAvailabilityStatus());
+            stadium.getAvailabilityStatus(), stadium.getLatitude(), stadium.getLongitude());
     }
 
     private OfficialRequest.Response toResponse(Official official) {
