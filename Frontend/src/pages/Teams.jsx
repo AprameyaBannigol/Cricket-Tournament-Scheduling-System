@@ -1,12 +1,15 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { ArrowRight, Pencil, Plus, Search, Trash2 } from 'lucide-react'
+import { ArrowRight, Pencil, Plus, Search, Trash2, Users } from 'lucide-react'
 import { teamApi } from '../api/tournamentResources'
 import LiveTournamentResources from '../components/LiveTournamentResources'
 import { useResourceEditor } from '../components/useResourceEditor'
+import { useAuth } from '../context/AuthContext'
 import { useTournamentSetup } from '../context/TournamentSetupContext'
+import { EmptyState, Field, Modal, Notice, PageHeader, Panel, ScoreCell, Scoreboard, StatusBadge } from '../components/ui'
 
 const blankTeam = { name: '', college: '', department: '', captain: '', squadSize: 15, pool: 'Pool A' }
+const pools = ['Pool A', 'Pool B', 'Pool C', 'Pool D']
 
 export default function TeamsPage() {
   return <LiveTournamentResources api={teamApi} subject="teams" View={TeamsView} />
@@ -17,75 +20,171 @@ export function DemoTeamsPage() {
   const [searchParams] = useSearchParams()
   const requestedTournamentId = searchParams.get('tournament')
 
+  // /teams?tournament=... (used after creating a demo tournament) selects that tournament.
   useEffect(() => {
     if (requestedTournamentId) setActiveTournament(requestedTournamentId)
   }, [requestedTournamentId, setActiveTournament])
 
   function save(form, editingId) {
     if (editingId) updateTeam(editingId, { ...form, squadSize: Number(form.squadSize) })
-    else addTeam({ ...form, tournamentId: activeTournament?.id, status: 'Registered', initials: form.name.slice(0, 2).toUpperCase() })
+    else addTeam({ ...form, tournamentId: activeTournament?.id, status: 'Registered' })
     updateStepStatus('teams', 'Completed')
   }
 
-  const selector = <label className="active-tournament-select">Tournament<select value={activeTournament?.id || ''} onChange={(event) => setActiveTournament(event.target.value)}>{tournaments.map((tournament) => <option key={tournament.id} value={tournament.id}>{tournament.name}</option>)}</select></label>
-  return <TeamsView key={activeTournament?.id} activeTournament={activeTournament} selector={selector}
-    records={teams.filter((team) => team.tournamentId === activeTournament?.id)} save={save}
-    removeTeam={removeTeam} onNext={() => updateStepStatus('teams', 'Completed')} />
-}
-
-const pools = ['Pool A', 'Pool B', 'Pool C', 'Pool D']
-
-function TeamsView({ activeTournament, selector, records: tournamentTeams, save, removeTeam, onNext }) {
-  const demo = Boolean(removeTeam)
-  const matchRulesPath = demo ? '/setup/match-config' : `/setup/match-config?tournament=${activeTournament.id}`
-  const [query, setQuery] = useState('')
-  const { form, setForm, editingId, saving, error, success, open, submit, close } = useResourceEditor(blankTeam, save, 'Team')
-  const visibleTeams = useMemo(() => tournamentTeams.filter((team) =>
-    `${team.name} ${team.college ?? ''} ${team.pool ?? ''}`.toLowerCase().includes(query.toLowerCase())), [tournamentTeams, query])
-  const currentPool = tournamentTeams.find(({ id }) => id === editingId)?.pool
+  const selector = (
+    <label className="tournament-picker">
+      Tournament
+      <select value={activeTournament?.id || ''} onChange={(event) => setActiveTournament(event.target.value)}>
+        {tournaments.map((tournament) => <option key={tournament.id} value={tournament.id}>{tournament.name}</option>)}
+      </select>
+    </label>
+  )
 
   return (
-    <div className="workspace-page data-management-page">
-      <header className="page-intro">
-        <span className="eyebrow">{activeTournament?.name || 'Cricket Tournament'}{demo && ' · DEMO DATA'}</span>
-        <h1>Registered teams</h1>
-        <p>{tournamentTeams.length} teams · {activeTournament?.format || (demo ? 'T20' : 'Cricket')} · Squad registration and group assignments</p>
-        {selector}
-        <div className="page-actions">
-          <button className="button button-primary" type="button" disabled={saving} onClick={() => open()}><Plus size={16} /> Register team</button>
-          <Link className="button button-secondary" to={matchRulesPath}>Match rules <ArrowRight size={16} /></Link>
+    <TeamsView key={activeTournament?.id} demo activeTournament={activeTournament} selector={selector}
+      records={teams.filter((team) => team.tournamentId === activeTournament?.id)}
+      save={save} removeTeam={removeTeam} />
+  )
+}
+
+function TeamsView({ demo = false, activeTournament, selector, records: teams, save, removeTeam }) {
+  const auth = useAuth()
+  const roles = auth?.user?.roles ?? []
+  const isOrganizer = demo || roles.includes('ADMIN') || roles.includes('ORGANIZER')
+  const nextStepPath = demo ? '/setup/match-config' : `/setup/match-config?tournament=${activeTournament.id}`
+
+  const [query, setQuery] = useState('')
+  const editor = useResourceEditor(blankTeam, save, 'Team')
+  const { form, setForm } = editor
+
+  const visibleTeams = teams.filter((team) =>
+    `${team.name} ${team.college ?? ''} ${team.pool ?? ''} ${team.captain ?? ''}`.toLowerCase().includes(query.toLowerCase()))
+  const poolCount = new Set(teams.map((team) => team.pool).filter(Boolean)).size
+  const editingPool = teams.find(({ id }) => id === editor.editingId)?.pool
+
+  function confirmRemove(team) {
+    if (window.confirm(`Remove ${team.name} from this tournament?`)) removeTeam(team.id)
+  }
+
+  return (
+    <>
+      <PageHeader
+        context={activeTournament?.name}
+        title="Teams"
+        description="Registered sides with their captains, squad sizes and groups."
+        actions={<button className="btn btn-primary" type="button" onClick={() => editor.open()}><Plus size={16} /> Register team</button>}
+      />
+
+      <div className="stack">
+        <div className="page-toolbar">
+          {selector}
+          <label className="search-input">
+            <Search size={16} aria-hidden="true" />
+            <span className="sr-only">Search teams</span>
+            <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search teams, captains or groups" />
+          </label>
         </div>
-      </header>
-      {demo && <div className="demo-notice">Changes are saved to this browser’s demo data and persist after refresh. No live backend is connected.</div>}
-      {success && <p className="form-message" role="status">{success}</p>}
-      <div className="data-toolbar">
-        <label className="data-search"><Search size={16} /><span className="sr-only">Search teams</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search teams or institutions" /></label>
+
+        {editor.success && <Notice tone="success">{editor.success}</Notice>}
+
+        <Scoreboard label="Team summary">
+          <ScoreCell value={teams.length} label="Teams registered" />
+          <ScoreCell value={poolCount} label="Groups used" />
+          <ScoreCell value={teams.reduce((total, team) => total + (Number(team.squadSize) || 0), 0)} label="Players in squads" />
+        </Scoreboard>
+
+        <Panel flush>
+          {teams.length === 0 ? (
+            <EmptyState icon={Users} title="No teams registered"
+              actions={<button className="btn btn-primary" type="button" onClick={() => editor.open()}>Register the first team</button>}>
+              Teams need to be registered before a schedule can be generated.
+            </EmptyState>
+          ) : visibleTeams.length === 0 ? (
+            <EmptyState title="No teams match your search" />
+          ) : (
+            <div className="table-wrap">
+              <table className="table table-stack">
+                <thead>
+                  <tr><th>Team</th><th>Captain</th><th className="num">Squad</th><th>Group</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr>
+                </thead>
+                <tbody>
+                  {visibleTeams.map((team) => (
+                    <tr key={team.id}>
+                      <td>
+                        <span className="cell-main">{team.name}</span>
+                        <span className="cell-sub">{[team.college, team.department].filter(Boolean).join(', ') || 'No institution'}</span>
+                      </td>
+                      <td data-label="Captain">{team.captain || <span className="muted">Not named</span>}</td>
+                      <td data-label="Squad" className="num">{team.squadSize ?? '—'}</td>
+                      <td data-label="Group">{team.pool || <span className="muted">None</span>}</td>
+                      <td data-label="Status">{team.status ? <StatusBadge status={team.status} /> : <span className="muted">—</span>}</td>
+                      <td className="actions">
+                        <button className="icon-btn" type="button" aria-label={`Edit ${team.name}`} onClick={() => editor.open(team)}>
+                          <Pencil size={16} />
+                        </button>
+                        {removeTeam && (
+                          <button className="icon-btn danger" type="button" aria-label={`Remove ${team.name}`} onClick={() => confirmRemove(team)}>
+                            <Trash2 size={16} />
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {isOrganizer && (
+            <div className="panel-footer">
+              <span className="muted small">Next step: set the overs and points system.</span>
+              <Link className="btn btn-primary btn-sm" to={nextStepPath}>Match rules <ArrowRight size={15} /></Link>
+            </div>
+          )}
+        </Panel>
+
+        {demo && <Notice tone="demo">Changes are saved in this browser and stay after a refresh.</Notice>}
       </div>
-      {form && (
-        <form className="content-panel editor-panel" onSubmit={submit}>
-          <div className="panel-heading"><div><span className="panel-kicker">{editingId ? 'EDIT REGISTRATION' : 'NEW REGISTRATION'}</span><h2>{editingId ? 'Edit team' : 'Register a cricket team'}</h2></div><button type="button" className="button button-quiet" disabled={saving} onClick={close}>Cancel</button></div>
-          <fieldset className="form-grid" disabled={saving}>
-            <label>Team name<input required maxLength={255} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label>
-            <label>Institution or club<input required={demo} value={form.college ?? ''} onChange={(event) => setForm({ ...form, college: event.target.value })} /></label>
-            <label>Team / department<input value={form.department ?? ''} onChange={(event) => setForm({ ...form, department: event.target.value })} /></label>
-            <label>Captain<input value={form.captain ?? ''} onChange={(event) => setForm({ ...form, captain: event.target.value })} /></label>
-            <label>Squad size<input type="number" min={demo ? 11 : 1} max={demo ? 25 : 2147483647} value={form.squadSize ?? ''} onChange={(event) => setForm({ ...form, squadSize: event.target.value })} /></label>
-            <label>Group<select value={form.pool ?? ''} onChange={(event) => setForm({ ...form, pool: event.target.value })}>{!demo && <option value="">No group</option>}{currentPool && !pools.includes(currentPool) && <option>{currentPool}</option>}{pools.map((pool) => <option key={pool}>{pool}</option>)}</select></label>
-          </fieldset>
-          {error && <p className="form-message" role="alert">{error}</p>}
-          <div className="form-actions"><button className="button button-primary" type="submit" disabled={saving}>{saving ? 'Saving…' : editingId ? 'Save team changes' : 'Add team'}</button></div>
-        </form>
-      )}
-      <section className="content-panel data-table-panel">
-        <div className="panel-heading"><div><span className="panel-kicker">TEAM ROSTER</span><h2>Teams and registrations</h2></div><span className="panel-tag">{tournamentTeams.length} teams</span></div>
-        <div className="table-scroll">
-          <table className="dark-table data-table"><thead><tr><th>Team</th><th>Institution</th><th>Captain</th><th>Squad</th><th>Group</th><th>Status</th><th>Actions</th></tr></thead>
-            <tbody>{visibleTeams.map((team) => <tr key={team.id}><td><strong>{team.name}</strong></td><td>{team.college}</td><td>{team.captain || 'To be confirmed'}</td><td>{team.squadSize}</td><td>{team.pool}</td><td><span className="tournament-status status-upcoming">{team.status || (demo ? 'Registered' : '—')}</span></td><td><span className="row-actions"><button type="button" aria-label={`Edit ${team.name}`} disabled={saving} onClick={() => open(team)}><Pencil size={15} /></button>{demo && <button type="button" aria-label={`Remove ${team.name}`} onClick={() => removeTeam(team.id)}><Trash2 size={15} /></button>}</span></td></tr>)}</tbody>
-          </table>
-        </div>
-        {visibleTeams.length === 0 && <p className="empty-filter">{tournamentTeams.length ? 'No teams match your search.' : 'No teams registered yet.'}</p>}
-      </section>
-      <div className="workflow-next"><span>Next: configure the playing format and points system.</span><Link className="button button-primary" to={matchRulesPath} onClick={onNext}>Continue to match rules <ArrowRight size={16} /></Link></div>
-    </div>
+
+      <Modal open={Boolean(form)} busy={editor.saving} onClose={editor.close}
+        title={editor.editingId ? 'Edit team' : 'Register a team'}
+        description={activeTournament?.name}
+        footer={<>
+          <button className="btn btn-ghost" type="button" disabled={editor.saving} onClick={editor.close}>Cancel</button>
+          <button className="btn btn-primary" type="submit" form="team-form" disabled={editor.saving}>
+            {editor.saving ? 'Saving…' : editor.editingId ? 'Save changes' : 'Register team'}
+          </button>
+        </>}>
+        {form && (
+          <form id="team-form" onSubmit={editor.submit}>
+            <fieldset className="form-grid" disabled={editor.saving}>
+              <Field label="Team name" className="form-wide">
+                <input required autoFocus maxLength={255} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} />
+              </Field>
+              <Field label="Institution or club">
+                <input required={demo} value={form.college ?? ''} onChange={(event) => setForm({ ...form, college: event.target.value })} />
+              </Field>
+              <Field label="Department or side">
+                <input value={form.department ?? ''} onChange={(event) => setForm({ ...form, department: event.target.value })} placeholder="e.g. First XI" />
+              </Field>
+              <Field label="Captain">
+                <input value={form.captain ?? ''} onChange={(event) => setForm({ ...form, captain: event.target.value })} />
+              </Field>
+              <Field label="Squad size" hint={demo ? '11 to 25 players' : undefined}>
+                <input type="number" min={demo ? 11 : 1} max={demo ? 25 : 2147483647} value={form.squadSize ?? ''}
+                  onChange={(event) => setForm({ ...form, squadSize: event.target.value })} />
+              </Field>
+              <Field label="Group">
+                <select value={form.pool ?? ''} onChange={(event) => setForm({ ...form, pool: event.target.value })}>
+                  {!demo && <option value="">No group</option>}
+                  {editingPool && !pools.includes(editingPool) && <option>{editingPool}</option>}
+                  {pools.map((pool) => <option key={pool}>{pool}</option>)}
+                </select>
+              </Field>
+            </fieldset>
+            {editor.error && <div className="mt"><Notice tone="error">{editor.error}</Notice></div>}
+          </form>
+        )}
+      </Modal>
+    </>
   )
 }

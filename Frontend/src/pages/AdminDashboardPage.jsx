@@ -1,21 +1,16 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Check, RefreshCw, Shield, Users, Trophy, UserPlus } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+import { RefreshCw, Users } from 'lucide-react'
 import { adminApi } from '../api/admin'
 import { listTournaments } from '../api/tournaments'
 import { teamApi } from '../api/tournamentResources'
+import { loginRoles } from '../auth/roleNavigation'
+import {
+  Badge, EmptyState, Field, LoadingState, Notice, PageHeader, Panel, ScoreCell, Scoreboard,
+} from '../components/ui'
 
-const roles = ['ADMIN', 'ORGANIZER', 'TEAM_MANAGER', 'VIEWER']
-
-function Message({ children, success = false }) {
-  return children ? <p className={`form-message ${success ? 'success-message' : ''}`} role={success ? 'status' : 'alert'}>{children}</p> : null
-}
-
-function Stat({ title, value, icon: Icon }) {
-  return <article className="content-panel" style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-    <span className="brand-mark"><Icon size={18} /></span>
-    <div><p className="field-note">{title}</p><strong style={{ color: 'var(--app-text)', fontSize: 23 }}>{value ?? '—'}</strong></div>
-  </article>
-}
+const ROLES = ['ADMIN', 'ORGANIZER', 'TEAM_MANAGER', 'VIEWER']
+const roleLabel = (role) => loginRoles.find((item) => item.role === role)?.label || role
+const sameRoles = (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort())
 
 export default function AdminDashboardPage() {
   const [data, setData] = useState(null)
@@ -23,29 +18,30 @@ export default function AdminDashboardPage() {
   const [teams, setTeams] = useState([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
-  const [busy, setBusy] = useState('')
-  const [message, setMessage] = useState({ text: '', success: false })
-  const [create, setCreate] = useState({ email: '', password: '', roles: ['VIEWER'] })
-  const [organizer, setOrganizer] = useState({ userId: '', tournamentId: '' })
-  const [manager, setManager] = useState({ userId: '', teamId: '' })
-  const [roleDrafts, setRoleDrafts] = useState({})
+  const [busy, setBusy] = useState('')            // which form is currently saving
+  const [message, setMessage] = useState(null)    // { tone, text } shown after an action
+  const [newAccount, setNewAccount] = useState({ email: '', password: '', roles: ['VIEWER'] })
+  const [organizerForm, setOrganizerForm] = useState({ userId: '', tournamentId: '' })
+  const [managerForm, setManagerForm] = useState({ userId: '', teamId: '' })
+  const [roleDrafts, setRoleDrafts] = useState({}) // userId -> roles ticked in the table
 
   const load = useCallback(async (signal) => {
     setLoading(true)
     setLoadError('')
     try {
-      const [dashboard, tournamentList] = await Promise.all([
-        adminApi.dashboard(signal), listTournaments(signal),
-      ])
-      const teamLists = await Promise.all(tournamentList.map((item) => teamApi.list(item.id, signal)))
+      const [dashboard, tournamentList] = await Promise.all([adminApi.dashboard(signal), listTournaments(signal)])
+      // Team-manager assignment needs every team, so load the teams of each tournament.
+      const teamLists = await Promise.all(tournamentList.map((tournament) => teamApi.list(tournament.id, signal)))
+      const allTeams = teamLists.flat().map((team) => ({
+        ...team,
+        tournamentName: tournamentList.find((tournament) => tournament.id === team.tournamentId)?.name ?? 'Tournament',
+      }))
       setData(dashboard)
       setTournaments(tournamentList)
-      setTeams(teamLists.flatMap((list) => list.map((team) => ({ ...team,
-        tournamentName: tournamentList.find((tournament) => tournament.id === team.tournamentId)?.name ?? 'Tournament',
-      }))))
+      setTeams(allTeams)
       setRoleDrafts(Object.fromEntries((dashboard.users ?? []).map((user) => [user.id, [...user.roles]])))
     } catch (error) {
-      if (!signal?.aborted) setLoadError(error.message || 'Could not load administration data.')
+      if (!signal?.aborted) setLoadError(error.message || 'Could not load the administration data.')
     } finally {
       if (!signal?.aborted) setLoading(false)
     }
@@ -57,112 +53,255 @@ export default function AdminDashboardPage() {
     return () => controller.abort()
   }, [load])
 
-  const organizers = useMemo(() => (data?.users ?? []).filter((user) => user.roles.includes('ORGANIZER')), [data])
-  const managers = useMemo(() => (data?.users ?? []).filter((user) => user.roles.includes('TEAM_MANAGER')), [data])
-
-  async function act(key, operation, successText) {
+  // Runs one admin request, shows the result and reloads the dashboard.
+  async function runAction(key, request, successText) {
     setBusy(key)
-    setMessage({ text: '', success: false })
+    setMessage(null)
     try {
-      await operation()
-      setMessage({ text: successText, success: true })
+      await request()
+      setMessage({ tone: 'success', text: successText })
       await load()
     } catch (error) {
-      setMessage({ text: error.message || 'The request failed. Please retry.', success: false })
+      setMessage({ tone: 'error', text: error.message || 'The request failed. Try again.' })
     } finally {
       setBusy('')
     }
   }
 
-  function toggleRole(role) {
-    setCreate((current) => ({ ...current, roles: current.roles.includes(role)
-      ? current.roles.filter((value) => value !== role) : [...current.roles, role] }))
+  function toggleNewAccountRole(role) {
+    setNewAccount((current) => ({
+      ...current,
+      roles: current.roles.includes(role) ? current.roles.filter((item) => item !== role) : [...current.roles, role],
+    }))
   }
 
   function toggleDraftRole(userId, role) {
     setRoleDrafts((current) => {
       const selected = current[userId] ?? []
-      return { ...current, [userId]: selected.includes(role)
-        ? selected.filter((value) => value !== role) : [...selected, role] }
+      const next = selected.includes(role) ? selected.filter((item) => item !== role) : [...selected, role]
+      return { ...current, [userId]: next }
     })
   }
 
-  if (loading && !data) return <div className="workspace-page"><p role="status">Loading admin dashboard…</p></div>
-  if (loadError && !data) return <div className="workspace-page"><section className="content-panel"><Message>{loadError}</Message><button className="button button-primary" type="button" onClick={() => load()}>Retry</button></section></div>
+  function handleCreateAccount(event) {
+    event.preventDefault()
+    if (newAccount.roles.length === 0) {
+      setMessage({ tone: 'error', text: 'Choose at least one role for the new account.' })
+      return
+    }
+    runAction('create', async () => {
+      await adminApi.createAccount(newAccount)
+      setNewAccount({ email: '', password: '', roles: ['VIEWER'] })
+    }, `Account created for ${newAccount.email}.`)
+  }
 
-  return <div className="workspace-page">
-    <header className="page-intro">
-      <p className="eyebrow">ADMINISTRATION</p>
-      <h1>Admin Dashboard</h1>
-      <p>Manage user accounts, roles and resource assignments.</p>
-      <div className="page-actions"><button className="button button-secondary" type="button" disabled={loading} onClick={() => load()}><RefreshCw size={15} /> Refresh</button></div>
-    </header>
+  if (loading && !data) return <LoadingState message="Loading the admin dashboard…" />
+  if (loadError && !data) {
+    return (
+      <Panel>
+        <EmptyState title="Could not load the admin dashboard"
+          actions={<button className="btn btn-primary" type="button" onClick={() => load()}>Try again</button>}>
+          {loadError}
+        </EmptyState>
+      </Panel>
+    )
+  }
 
-    <Message success={message.success}>{message.text}</Message>
-    {loadError && <Message>{loadError}</Message>}
-    {loading && <p role="status" className="field-note">Refreshing administration data…</p>}
+  const users = data?.users ?? []
+  const organizers = users.filter((user) => user.roles.includes('ORGANIZER'))
+  const managers = users.filter((user) => user.roles.includes('TEAM_MANAGER'))
+  const totalUsers = data?.totalUsers ?? users.length
 
-    <section className="admin-dashboard-grid" aria-label="Administration totals">
-      <Stat title="Registered users" value={data?.totalUsers} icon={Users} />
-      <Stat title="Tournaments" value={data?.totalTournaments} icon={Trophy} />
-      <Stat title="Teams" value={data?.totalTeams} icon={Shield} />
-      <article className="content-panel">
-        <div className="panel-heading"><div><p className="eyebrow">USERS BY ROLE</p><h2>Role distribution</h2></div></div>
-        <div className="role-counts">{roles.map((role) => <span key={role}>{role.replace('_', ' ')} <strong>{data?.usersByRole?.[role] ?? 0}</strong></span>)}</div>
-      </article>
-    </section>
+  return (
+    <>
+      <PageHeader
+        title="Administration"
+        description="Create accounts, give people roles and decide who manages which tournament or team."
+        actions={
+          <button className="btn btn-secondary" type="button" disabled={loading} onClick={() => load()}>
+            <RefreshCw size={15} /> {loading ? 'Refreshing…' : 'Refresh'}
+          </button>
+        }
+      />
 
-    <section className="content-panel" style={{ marginTop: 22 }}>
-      <div className="panel-heading"><div><p className="eyebrow">ACCOUNT PROVISIONING</p><h2>Create user account</h2></div><UserPlus size={18} /></div>
-      <form className="admin-form-grid" onSubmit={(event) => {
-        event.preventDefault()
-        if (!create.roles.length) { setMessage({ text: 'Select at least one role.', success: false }); return }
-        act('create', async () => {
-          await adminApi.createAccount(create)
-          setCreate({ email: '', password: '', roles: ['VIEWER'] })
-        }, 'Account created successfully.')
-      }}>
-        <label>Email<input required type="email" autoComplete="off" value={create.email} onChange={(event) => setCreate({ ...create, email: event.target.value })} /></label>
-        <label>Temporary password<input required type="password" minLength="12" maxLength="72" autoComplete="new-password" value={create.password} onChange={(event) => setCreate({ ...create, password: event.target.value })} /><span className="field-note">At least 12 characters. Share securely with the account holder.</span></label>
-        <fieldset className="admin-role-options"><legend>Assign roles</legend>{roles.map((role) => <label key={role}><input type="checkbox" checked={create.roles.includes(role)} onChange={() => toggleRole(role)} />{role.replace('_', ' ')}</label>)}</fieldset>
-        <button className="button button-primary" type="submit" disabled={busy === 'create'}>{busy === 'create' ? 'Creating…' : 'Create account'}</button>
-      </form>
-    </section>
+      <div className="stack">
+        {message && <Notice tone={message.tone}>{message.text}</Notice>}
+        {loadError && <Notice tone="error">{loadError}</Notice>}
 
-    <div className="admin-assignment-grid">
-      <section className="content-panel">
-        <div className="panel-heading"><div><p className="eyebrow">TOURNAMENT ACCESS</p><h2>Assign organizer</h2></div></div>
-        <form className="admin-inline-form" onSubmit={(event) => { event.preventDefault(); act('organizer', () => adminApi.assignOrganizer(organizer.userId, organizer.tournamentId), 'Organizer assignment saved.') }}>
-          <label>Organizer<select required value={organizer.userId} onChange={(event) => setOrganizer({ ...organizer, userId: event.target.value })}><option value="">Select an organizer</option>{organizers.map((user) => <option key={user.id} value={user.id}>{user.email}</option>)}</select></label>
-          <label>Tournament<select required value={organizer.tournamentId} onChange={(event) => setOrganizer({ ...organizer, tournamentId: event.target.value })}><option value="">Select a tournament</option>{tournaments.map((tournament) => <option key={tournament.id} value={tournament.id}>{tournament.name}</option>)}</select></label>
-          <button className="button button-primary" disabled={busy === 'organizer' || !organizers.length || !tournaments.length}>{busy === 'organizer' ? 'Saving…' : 'Assign organizer'}</button>
-          {(!organizers.length || !tournaments.length) && <p className="field-note">Create an ORGANIZER account and tournament before assigning access.</p>}
-        </form>
-      </section>
+        <Scoreboard label="Totals">
+          <ScoreCell value={totalUsers ?? '—'} label="Accounts" />
+          <ScoreCell value={data?.totalTournaments ?? '—'} label="Tournaments" />
+          <ScoreCell value={data?.totalTeams ?? '—'} label="Teams" />
+        </Scoreboard>
 
-      <section className="content-panel">
-        <div className="panel-heading"><div><p className="eyebrow">TEAM ACCESS</p><h2>Assign team manager</h2></div></div>
-        <form className="admin-inline-form" onSubmit={(event) => { event.preventDefault(); act('manager', () => adminApi.assignTeamManager(manager.userId, manager.teamId), 'Team manager assignment saved.') }}>
-          <label>Team manager<select required value={manager.userId} onChange={(event) => setManager({ ...manager, userId: event.target.value })}><option value="">Select a team manager</option>{managers.map((user) => <option key={user.id} value={user.id}>{user.email}</option>)}</select></label>
-          <label>Team<select required value={manager.teamId} onChange={(event) => setManager({ ...manager, teamId: event.target.value })}><option value="">Select a team</option>{teams.map((team) => <option key={team.id} value={team.id}>{team.name} — {team.tournamentName}</option>)}</select></label>
-          <button className="button button-primary" disabled={busy === 'manager' || !managers.length || !teams.length}>{busy === 'manager' ? 'Saving…' : 'Assign team manager'}</button>
-          {(!managers.length || !teams.length) && <p className="field-note">Create a TEAM_MANAGER account and register a team before assigning access.</p>}
-        </form>
-      </section>
-    </div>
+        <div className="split">
+          <form className="panel" onSubmit={handleCreateAccount}>
+            <div className="panel-header">
+              <div>
+                <h2 className="panel-title">New account</h2>
+                <p className="panel-subtitle">Share the temporary password with the person privately.</p>
+              </div>
+            </div>
+            <fieldset className="panel-body form-grid" disabled={busy === 'create'}>
+              <Field label="Email">
+                <input required type="email" autoComplete="off" value={newAccount.email}
+                  onChange={(event) => setNewAccount({ ...newAccount, email: event.target.value })} />
+              </Field>
+              <Field label="Temporary password" hint="12 to 72 characters">
+                <input required type="password" minLength="12" maxLength="72" autoComplete="new-password"
+                  value={newAccount.password}
+                  onChange={(event) => setNewAccount({ ...newAccount, password: event.target.value })} />
+              </Field>
+              <div className="form-wide">
+                <p className="field-label">Roles</p>
+                <div className="role-checks mt-sm">
+                  {ROLES.map((role) => (
+                    <label className="checkbox-inline" key={role}>
+                      <input type="checkbox" checked={newAccount.roles.includes(role)} onChange={() => toggleNewAccountRole(role)} />
+                      {roleLabel(role)}
+                    </label>
+                  ))}
+                </div>
+              </div>
+            </fieldset>
+            <div className="form-footer">
+              <span />
+              <button className="btn btn-primary" type="submit" disabled={busy === 'create'}>
+                {busy === 'create' ? 'Creating…' : 'Create account'}
+              </button>
+            </div>
+          </form>
 
-    <section className="content-panel" style={{ marginTop: 22 }}>
-      <div className="panel-heading"><div><p className="eyebrow">REGISTERED ACCOUNTS</p><h2>User management</h2></div><span className="field-note">{data?.users?.length ?? 0} accounts</span></div>
-      {!data?.users?.length ? <div className="empty-panel"><p>No registered accounts yet.</p></div> : <div className="table-scroll"><table className="dark-table data-table"><thead><tr><th>User</th><th>Status</th><th>Roles</th><th>Tournament assignments</th><th>Team assignments</th><th>Update roles</th></tr></thead><tbody>
-        {data.users.map((user) => <tr key={user.id}>
-          <td><strong>{user.email}</strong><div className="field-note">ID {user.id}</div></td>
-          <td>{user.enabled ? 'Active' : 'Disabled'}</td>
-          <td>{user.roles.map((role) => <span className="admin-role-tag" key={role}>{role.replace('_', ' ')}</span>)}</td>
-          <td>{user.tournaments?.length ? user.tournaments.map((item) => <div key={item.tournamentId}>{item.name}</div>) : <span className="field-note">None</span>}</td>
-          <td>{user.teams?.length ? user.teams.map((item) => <div key={item.teamId}>{item.name} <span className="field-note">({item.tournamentName})</span></div>) : <span className="field-note">None</span>}</td>
-          <td><div className="admin-row-roles">{roles.map((role) => <label key={role}><input type="checkbox" checked={(roleDrafts[user.id] ?? []).includes(role)} onChange={() => toggleDraftRole(user.id, role)} />{role.replace('_', ' ')}</label>)}<button className="button button-secondary" type="button" disabled={busy === `roles-${user.id}` || !(roleDrafts[user.id] ?? []).length || JSON.stringify([...(roleDrafts[user.id] ?? [])].sort()) === JSON.stringify([...user.roles].sort())} onClick={() => act(`roles-${user.id}`, () => adminApi.replaceRoles(user.id, roleDrafts[user.id]), 'Account roles updated.')}><Check size={14} /> Save roles</button></div></td>
-        </tr>)}
-      </tbody></table></div>}
-    </section>
-  </div>
+          <Panel title="Accounts by role">
+            <div className="stack-sm">
+              {ROLES.map((role) => {
+                const count = data?.usersByRole?.[role] ?? 0
+                return (
+                  <div className="bar-row" key={role}>
+                    <span className="bar-label">{roleLabel(role)}</span>
+                    <div className="bar-track"><div className="bar-fill" style={{ width: `${totalUsers ? (count / totalUsers) * 100 : 0}%` }} /></div>
+                    <span className="bar-value">{count}</span>
+                  </div>
+                )
+              })}
+            </div>
+            <p className="muted small mt">One account can hold several roles.</p>
+          </Panel>
+        </div>
+
+        <div className="grid-2">
+          <form className="panel" onSubmit={(event) => {
+            event.preventDefault()
+            runAction('organizer', () => adminApi.assignOrganizer(organizerForm.userId, organizerForm.tournamentId), 'Organizer assigned to the tournament.')
+          }}>
+            <div className="panel-header"><h2 className="panel-title">Assign an organizer</h2></div>
+            <fieldset className="panel-body stack-sm" disabled={busy === 'organizer'}>
+              <Field label="Organizer">
+                <select required value={organizerForm.userId} onChange={(event) => setOrganizerForm({ ...organizerForm, userId: event.target.value })}>
+                  <option value="">Select an organizer</option>
+                  {organizers.map((user) => <option key={user.id} value={user.id}>{user.email}</option>)}
+                </select>
+              </Field>
+              <Field label="Tournament">
+                <select required value={organizerForm.tournamentId} onChange={(event) => setOrganizerForm({ ...organizerForm, tournamentId: event.target.value })}>
+                  <option value="">Select a tournament</option>
+                  {tournaments.map((tournament) => <option key={tournament.id} value={tournament.id}>{tournament.name}</option>)}
+                </select>
+              </Field>
+              {(!organizers.length || !tournaments.length) && (
+                <p className="field-hint">You need at least one organizer account and one tournament first.</p>
+              )}
+            </fieldset>
+            <div className="form-footer">
+              <span />
+              <button className="btn btn-primary" type="submit" disabled={busy === 'organizer' || !organizers.length || !tournaments.length}>
+                {busy === 'organizer' ? 'Saving…' : 'Assign organizer'}
+              </button>
+            </div>
+          </form>
+
+          <form className="panel" onSubmit={(event) => {
+            event.preventDefault()
+            runAction('manager', () => adminApi.assignTeamManager(managerForm.userId, managerForm.teamId), 'Team manager assigned to the team.')
+          }}>
+            <div className="panel-header"><h2 className="panel-title">Assign a team manager</h2></div>
+            <fieldset className="panel-body stack-sm" disabled={busy === 'manager'}>
+              <Field label="Team manager">
+                <select required value={managerForm.userId} onChange={(event) => setManagerForm({ ...managerForm, userId: event.target.value })}>
+                  <option value="">Select a team manager</option>
+                  {managers.map((user) => <option key={user.id} value={user.id}>{user.email}</option>)}
+                </select>
+              </Field>
+              <Field label="Team">
+                <select required value={managerForm.teamId} onChange={(event) => setManagerForm({ ...managerForm, teamId: event.target.value })}>
+                  <option value="">Select a team</option>
+                  {teams.map((team) => <option key={team.id} value={team.id}>{team.name} ({team.tournamentName})</option>)}
+                </select>
+              </Field>
+              {(!managers.length || !teams.length) && (
+                <p className="field-hint">You need at least one team manager account and one registered team first.</p>
+              )}
+            </fieldset>
+            <div className="form-footer">
+              <span />
+              <button className="btn btn-primary" type="submit" disabled={busy === 'manager' || !managers.length || !teams.length}>
+                {busy === 'manager' ? 'Saving…' : 'Assign team manager'}
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <Panel title="Accounts" subtitle={`${users.length} registered`} flush>
+          {users.length === 0 ? (
+            <EmptyState icon={Users} title="No accounts yet">Create the first account above.</EmptyState>
+          ) : (
+            <div className="table-wrap">
+              <table className="table table-stack">
+                <thead>
+                  <tr><th>Account</th><th>Status</th><th>Manages</th><th>Roles</th><th><span className="sr-only">Save</span></th></tr>
+                </thead>
+                <tbody>
+                  {users.map((user) => {
+                    const draft = roleDrafts[user.id] ?? []
+                    const unchanged = sameRoles(draft, user.roles)
+                    return (
+                      <tr key={user.id}>
+                        <td>
+                          <span className="cell-main">{user.email}</span>
+                          <span className="cell-sub">Account #{user.id}</span>
+                        </td>
+                        <td data-label="Status"><Badge tone={user.enabled ? 'success' : 'danger'}>{user.enabled ? 'Active' : 'Disabled'}</Badge></td>
+                        <td data-label="Manages">
+                          {user.tournaments?.map((item) => <span className="cell-sub" key={`t${item.tournamentId}`}>{item.name}</span>)}
+                          {user.teams?.map((item) => <span className="cell-sub" key={`m${item.teamId}`}>{item.name} ({item.tournamentName})</span>)}
+                          {!user.tournaments?.length && !user.teams?.length && <span className="muted">Nothing assigned</span>}
+                        </td>
+                        <td data-label="Roles">
+                          <div className="role-checks">
+                            {ROLES.map((role) => (
+                              <label className="checkbox-inline" key={role}>
+                                <input type="checkbox" checked={draft.includes(role)} onChange={() => toggleDraftRole(user.id, role)} />
+                                {roleLabel(role)}
+                              </label>
+                            ))}
+                          </div>
+                        </td>
+                        <td className="actions">
+                          <button className="btn btn-secondary btn-sm" type="button"
+                            disabled={busy === `roles-${user.id}` || draft.length === 0 || unchanged}
+                            onClick={() => runAction(`roles-${user.id}`, () => adminApi.replaceRoles(user.id, draft), `Roles updated for ${user.email}.`)}>
+                            {busy === `roles-${user.id}` ? 'Saving…' : 'Save roles'}
+                          </button>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Panel>
+      </div>
+    </>
+  )
 }

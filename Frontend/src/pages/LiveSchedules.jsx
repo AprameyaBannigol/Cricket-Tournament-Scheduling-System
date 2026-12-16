@@ -1,34 +1,55 @@
 import { useCallback, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { ArrowRight, ArrowUpRight, CalendarDays, Clock3, MapPin, Shield, Users } from 'lucide-react'
+import { History } from 'lucide-react'
 import { scheduleApi, scheduleWorkspacePath } from '../api/schedules'
 import { useApiResource } from '../api/useApiResource'
 import { LiveTournamentSelection } from '../components/LiveTournamentResources'
 import TournamentRequestStatus from '../components/TournamentRequestStatus'
 import useSchedulingConfigurationSave from '../components/useSchedulingConfigurationSave'
+import { Badge, EmptyState, Field, Notice, PageHeader, Panel } from '../components/ui'
+import { useAuth } from '../context/AuthContext'
+import { formatDateRange, plural } from '../utils/format'
 import { ScheduleFixtures } from './Schedule'
 
-export function LiveGenerateSchedulePage() {
-  return <LiveTournamentSelection clearScheduleVersion>{({ activeTournament, selector }) =>
-    <GenerateScheduleForm tournament={activeTournament} selector={selector} />}
-  </LiveTournamentSelection>
+// What the signed-in user may open (matches the route guards in App.jsx).
+function useScheduleAccess() {
+  const roles = useAuth()?.user?.roles ?? []
+  const has = (...names) => names.some((name) => roles.includes(name))
+  return { canGenerate: has('ADMIN', 'ORGANIZER'), canEnterResults: has('ADMIN', 'ORGANIZER', 'TEAM_MANAGER') }
 }
 
+// The saved setup that schedule generation reads from.
 const setupLinks = [
-  ['/teams', Users, 'Teams'],
-  ['/stadiums', MapPin, 'Stadiums'],
-  ['/officials', Shield, 'Officials'],
-  ['/availability', CalendarDays, 'Availability'],
-  ['/setup/match-config', Clock3, 'Match rules'],
-  ['/setup/constraints', Shield, 'Constraints'],
-  ['/setup/travel-times', MapPin, 'Travel times'],
+  ['/teams', 'Teams'],
+  ['/stadiums', 'Grounds'],
+  ['/officials', 'Officials'],
+  ['/availability', 'Availability'],
+  ['/setup/match-config', 'Match rules'],
+  ['/setup/constraints', 'Constraints'],
+  ['/setup/travel-times', 'Travel times'],
 ]
 
+// Server timestamps look like "2026-11-03T09:30:00"; show them as "2026-11-03 09:30".
+function formatSavedDate(date) {
+  return date ? date.replace('T', ' ').slice(0, 16) : ''
+}
+
 function SchedulingIssues({ issues }) {
-  return issues?.length > 0 && <ul className="form-message list-disc pl-6">
-    {issues.map(({ code, message, matchNumber }, i) =>
-      <li key={`${code}/${matchNumber}/${i}`}>{message}</li>)}
-  </ul>
+  if (!issues?.length) return null
+  return (
+    <ul className="issue-list">
+      {issues.map(({ code, message, matchNumber }, index) => <li key={`${code}/${matchNumber}/${index}`}>{message}</li>)}
+    </ul>
+  )
+}
+
+// /schedule/generate
+export function LiveGenerateSchedulePage() {
+  return (
+    <LiveTournamentSelection clearScheduleVersion>
+      {({ activeTournament, selector }) => <GenerateScheduleForm tournament={activeTournament} selector={selector} />}
+    </LiveTournamentSelection>
+  )
 }
 
 function GenerateScheduleForm({ tournament, selector }) {
@@ -44,145 +65,201 @@ function GenerateScheduleForm({ tournament, selector }) {
     event.preventDefault()
     if (!ready || !versionName.trim()) return
     save.submit(() => scheduleApi.generate(id, versionName.trim()), ({ versionId }) => {
-      navigate(scheduleWorkspacePath('/schedule', id, versionId), {
-        state: { generatedVersionId: versionId },
-      })
+      navigate(scheduleWorkspacePath('/schedule', id, versionId), { state: { generatedVersionId: versionId } })
     })
   }
 
-  return <div className="workspace-page">
-    <header className="page-intro">
-      <span className="eyebrow">SCHEDULING</span>
-      <h1>Generate a schedule</h1>
-      <p>Generate round-robin fixtures from the saved tournament setup.</p>
-      {selector}
-      <div className="page-actions">
-        <Link className="button button-secondary" to={scheduleWorkspacePath('/versions', id)}>Schedule versions</Link>
-      </div>
-    </header>
-    {request.loading || request.error ? <TournamentRequestStatus {...request} subject="scheduling readiness" /> :
-      <form className="content-panel scheduling-form" onSubmit={generate}>
-        <div className="panel-heading">
-          <div><span className="panel-kicker">PLANNING INPUTS</span><h2>Scheduling readiness</h2></div>
-          <span className="panel-tag" role="status">{ready ? 'Ready to generate' : 'Setup required'}</span>
+  return (
+    <>
+      <PageHeader
+        context={tournament.name}
+        title="Generate schedule"
+        description="Builds round-robin fixtures from the saved setup and stores them as a new version."
+        actions={<Link className="btn btn-secondary" to={scheduleWorkspacePath('/versions', id)}>Versions</Link>}
+      />
+      <div className="page-toolbar">{selector}</div>
+
+      {request.loading || request.error ? <TournamentRequestStatus {...request} subject="scheduling readiness" /> : (
+        <div className="split">
+          <form className="panel" onSubmit={generate}>
+            <div className="panel-header">
+              <h2 className="panel-title">New version</h2>
+              {ready ? <Badge tone="success">Ready</Badge> : <Badge tone="warning">Setup needed</Badge>}
+            </div>
+            <div className="panel-body stack">
+              <dl className="facts">
+                <dt>Tournament dates</dt><dd>{formatDateRange(tournament.startDate, tournament.endDate)}</dd>
+              </dl>
+              <Field label="Version name" hint="For example: First draft, or After venue change">
+                <input required maxLength={100} value={versionName} disabled={save.saving || !ready}
+                  onChange={(event) => setVersionName(event.target.value)} />
+              </Field>
+
+              {!ready && (
+                <Notice tone="warning">
+                  The schedule can't be generated yet.
+                  <SchedulingIssues issues={request.data?.issues} />
+                </Notice>
+              )}
+              {ready && (
+                <p className="muted small">Each fixture has at least one possible slot. Generation now checks whether all of them fit together.</p>
+              )}
+
+              {save.error && (
+                <Notice tone="error">
+                  {save.error.message}
+                  <SchedulingIssues issues={save.error.issues} />
+                  {save.error.status === 404 && <Link className="text-link" to="/tournaments">Back to tournaments</Link>}
+                  {/* A lost connection or a conflict may still have saved a version. */}
+                  {(save.error.status === 0 || save.error.status === 409) && (
+                    <Link className="text-link" to={scheduleWorkspacePath('/versions', id)}>Check saved versions</Link>
+                  )}
+                </Notice>
+              )}
+            </div>
+            <div className="form-footer">
+              <button className="btn btn-ghost" type="button" disabled={save.saving}
+                onClick={() => { save.reset(); request.retry() }}>Check again</button>
+              <button className="btn btn-primary" type="submit" disabled={!ready || !versionName.trim() || save.saving}>
+                {save.saving ? 'Generating…' : 'Generate and save'}
+              </button>
+            </div>
+          </form>
+
+          <Panel title="Setup used for scheduling" subtitle="Change any of these before generating.">
+            <ul className="link-list">
+              <li><Link to={`/tournaments/${id}/edit`}>Tournament dates</Link></li>
+              {setupLinks.map(([path, name]) => <li key={path}><Link to={scheduleWorkspacePath(path, id)}>{name}</Link></li>)}
+            </ul>
+          </Panel>
         </div>
-        <div className="form-grid">
-          <label>Start date<input type="date" value={tournament.startDate} readOnly /></label>
-          <label>End date<input type="date" value={tournament.endDate} readOnly /></label>
-          <label className="form-wide">Version name<input required maxLength={100} value={versionName}
-            disabled={save.saving} onChange={(event) => setVersionName(event.target.value)} /></label>
-        </div>
-        <div className="planning-checklist">
-          <p>Review saved inputs</p>
-          <Link to={`/tournaments/${id}/edit`}><CalendarDays size={16} /> Tournament dates <ArrowUpRight size={14} /></Link>
-          {setupLinks.map(([path, Icon, name]) => <Link key={path} to={scheduleWorkspacePath(path, id)}>
-            <Icon size={16} /> {name} <ArrowUpRight size={14} />
-          </Link>)}
-        </div>
-        <SchedulingIssues issues={request.data?.issues} />
-        {ready && <p className="field-note">Each fixture has a candidate slot. Generation checks whether all fixtures can be scheduled together.</p>}
-        <div className="page-actions">
-          <button className="button button-primary" type="submit" disabled={!ready || !versionName.trim() || save.saving}>
-            {save.saving ? 'Generating…' : 'Generate & save schedule'} <ArrowRight size={16} />
-          </button>
-          <button className="button button-secondary" type="button" disabled={save.saving}
-            onClick={() => { save.reset(); request.retry() }}>Recheck readiness</button>
-        </div>
-        {save.error && <div role="alert">
-          <p className="form-message">{save.error.message}</p>
-          <SchedulingIssues issues={save.error.issues} />
-          {save.error.status === 404 && <Link className="text-link" to="/tournaments">Back to tournaments</Link>}
-          {(save.error.status === 0 || save.error.status === 409) &&
-            <Link className="text-link" to={scheduleWorkspacePath('/versions', id)}>Check saved versions</Link>}
-        </div>}
-      </form>}
-  </div>
+      )}
+    </>
+  )
 }
 
+// /versions
 export function LiveScheduleVersionsPage() {
-  return <LiveTournamentSelection clearScheduleVersion>{({ activeTournament, selector }) =>
-    <ScheduleVersionList tournament={activeTournament} selector={selector} />}
-  </LiveTournamentSelection>
+  return (
+    <LiveTournamentSelection clearScheduleVersion>
+      {({ activeTournament, selector }) => <ScheduleVersionList tournament={activeTournament} selector={selector} />}
+    </LiveTournamentSelection>
+  )
 }
 
 function ScheduleVersionList({ tournament, selector, openLatest = false }) {
   const { id } = tournament
   const [query] = useSearchParams()
   const version = query.get('version')
+  const { canGenerate } = useScheduleAccess()
   const load = useCallback((signal) => scheduleApi.list(id, signal), [id])
   const request = useApiResource(load)
 
+  // /schedule without a version opens the newest saved version.
   if (openLatest && request.data?.length) {
     return <Navigate replace to={scheduleWorkspacePath('/schedule', id, request.data[0].versionId)} />
   }
 
-  return <div className="workspace-page">
-    <header className="page-intro">
-      <span className="eyebrow">{tournament.name} · SCHEDULE HISTORY</span>
-      <h1>{openLatest ? 'Match schedule' : 'Schedule versions'}</h1>
-      <p>Browse read-only versions saved by the scheduling engine.</p>
-      {selector}
-      <div className="page-actions">
-        <Link className="button button-primary" to={scheduleWorkspacePath('/schedule/generate', id)}>Generate a new version</Link>
-        {version && <Link className="button button-secondary" to={scheduleWorkspacePath('/schedule', id, version)}>Back to selected version</Link>}
-      </div>
-    </header>
-    {request.loading || request.error ? <TournamentRequestStatus {...request} subject="schedule versions" /> :
-      <section className="content-panel data-table-panel">
-        <div className="panel-heading"><div><span className="panel-kicker">VERSION HISTORY</span>
-          <h2>{request.data.length} saved versions</h2></div></div>
-        {request.data.length ? <div className="version-list">{request.data.map((row) =>
-          <article className="version-row" key={row.versionId}>
-            <div><strong>{row.versionName}</strong><span>{formatSavedDate(row.createdAt)}</span></div>
-            <span>{row.matchCount} {row.matchCount === 1 ? 'fixture' : 'fixtures'}</span>
-            <Link className="button button-secondary" to={scheduleWorkspacePath('/schedule', id, row.versionId)}>
-              View fixtures <ArrowRight size={15} />
-            </Link>
-          </article>)}</div> : <p className="empty-filter">No schedule versions have been saved for this tournament.</p>}
-      </section>}
-  </div>
+  return (
+    <>
+      <PageHeader
+        context={tournament.name}
+        title={openLatest ? 'Fixtures' : 'Schedule versions'}
+        description="Every generated schedule is saved as a read-only version."
+        actions={<>
+          {version && <Link className="btn btn-secondary" to={scheduleWorkspacePath('/schedule', id, version)}>Back to fixtures</Link>}
+          {canGenerate && <Link className="btn btn-primary" to={scheduleWorkspacePath('/schedule/generate', id)}>Generate new version</Link>}
+        </>}
+      />
+      <div className="page-toolbar">{selector}</div>
+
+      {request.loading || request.error ? <TournamentRequestStatus {...request} subject="schedule versions" /> : (
+        <Panel title="Versions" subtitle={plural(request.data.length, 'saved version')} flush>
+          {request.data.length === 0 ? (
+            <EmptyState icon={History} title="No schedule yet"
+              actions={canGenerate && <Link className="btn btn-primary" to={scheduleWorkspacePath('/schedule/generate', id)}>Generate schedule</Link>}>
+              {canGenerate ? 'Generate a schedule once the setup is complete.' : 'The organiser has not published a schedule yet.'}
+            </EmptyState>
+          ) : (
+            <div className="table-wrap">
+              <table className="table table-stack">
+                <thead><tr><th>Version</th><th>Saved</th><th className="num">Fixtures</th><th><span className="sr-only">Open</span></th></tr></thead>
+                <tbody>
+                  {request.data.map((row, index) => (
+                    <tr key={row.versionId}>
+                      <td>
+                        <span className="cell-main">{row.versionName}</span>
+                        {index === 0 && <span className="cell-sub">Newest</span>}
+                      </td>
+                      <td data-label="Saved">{formatSavedDate(row.createdAt)}</td>
+                      <td data-label="Fixtures" className="num">{row.matchCount}</td>
+                      <td className="actions">
+                        <Link className="btn btn-secondary btn-sm" to={scheduleWorkspacePath('/schedule', id, row.versionId)}>View fixtures</Link>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Panel>
+      )}
+    </>
+  )
 }
 
+// /schedule?tournament=..&version=..
 export function LiveSchedulePage() {
   const [query] = useSearchParams()
   const version = query.get('version')
-  return <LiveTournamentSelection clearScheduleVersion>{({ activeTournament, selector }) =>
-    version === null
-      ? <ScheduleVersionList tournament={activeTournament} selector={selector} openLatest />
-      : <SavedScheduleDetail key={version} tournament={activeTournament} selector={selector} version={version} />}
-  </LiveTournamentSelection>
+  return (
+    <LiveTournamentSelection clearScheduleVersion>
+      {({ activeTournament, selector }) => version === null
+        ? <ScheduleVersionList tournament={activeTournament} selector={selector} openLatest />
+        : <SavedScheduleDetail key={version} tournament={activeTournament} selector={selector} version={version} />}
+    </LiveTournamentSelection>
+  )
 }
 
 function SavedScheduleDetail({ tournament, selector, version }) {
   const { id } = tournament
   const { state } = useLocation()
+  const { canGenerate, canEnterResults } = useScheduleAccess()
   const load = useCallback((signal) => scheduleApi.get(id, version, signal), [id, version])
   const request = useApiResource(load)
   const schedule = request.data
-  const teams = schedule ? [...new Set(schedule.matches.flatMap(({ teamA, teamB }) => [teamA, teamB]))]
-    .sort().map((name) => ({ id: name, name })) : []
+  // The schedule response has team names only, so the team filter is built from the fixtures.
+  const teams = schedule
+    ? [...new Set(schedule.matches.flatMap(({ teamA, teamB }) => [teamA, teamB]))].sort().map((name) => ({ id: name, name }))
+    : []
 
-  return <div className="workspace-page">
-    <header className="page-intro">
-      <span className="eyebrow">{tournament.name} · SAVED SCHEDULE</span>
-      <h1>{schedule?.versionName ?? 'Match schedule'}</h1>
-      {schedule && <p>{schedule.matchCount} {schedule.matchCount === 1 ? 'fixture' : 'fixtures'} · {formatSavedDate(schedule.createdAt)} · Match times in IST</p>}
-      {selector}
-      <div className="page-actions">
-        <Link className="button button-primary" to={scheduleWorkspacePath('/schedule/generate', id)}>Generate a new version <CalendarDays size={16} /></Link>
-        <Link className="button button-secondary" to={scheduleWorkspacePath('/versions', id, version)}>Schedule versions</Link>
-        <Link className="button button-secondary" to={scheduleWorkspacePath('/results', id)}>Match results</Link>
-      </div>
-    </header>
-    {request.loading || request.error ? <TournamentRequestStatus {...request} subject="schedule version"
-      notFoundTitle={request.error?.message?.startsWith('Tournament not found:') ? undefined : 'Schedule version not found'} /> :
-      <>
-        {state?.generatedVersionId === schedule.versionId && <p className="form-message" role="status">Schedule saved as {schedule.versionName}.</p>}
-        <ScheduleFixtures matches={schedule.matches} teams={teams} />
-      </>}
-  </div>
-}
+  return (
+    <>
+      <PageHeader
+        context={tournament.name}
+        title={schedule?.versionName ?? 'Fixtures'}
+        description={schedule && `${plural(schedule.matchCount, 'fixture')}, saved ${formatSavedDate(schedule.createdAt)}. Times are local to the tournament (IST).`}
+        actions={<>
+          <Link className="btn btn-secondary" to={scheduleWorkspacePath('/versions', id, version)}>Versions</Link>
+          {canEnterResults && <Link className="btn btn-secondary" to={scheduleWorkspacePath('/results', id)}>Results</Link>}
+          {canGenerate && <Link className="btn btn-primary" to={scheduleWorkspacePath('/schedule/generate', id)}>Generate new version</Link>}
+        </>}
+      />
 
-function formatSavedDate(date) {
-  return date ? date.replace('T', ' ').slice(0, 16) : ''
+      {request.loading || request.error ? (
+        <>
+          <div className="page-toolbar">{selector}</div>
+          <TournamentRequestStatus {...request} subject="schedule version"
+            notFoundTitle={request.error?.message?.startsWith('Tournament not found:') ? undefined : 'Schedule version not found'} />
+        </>
+      ) : (
+        <>
+          {state?.generatedVersionId === schedule.versionId && (
+            <Notice tone="success">Schedule saved as {schedule.versionName}.</Notice>
+          )}
+          <ScheduleFixtures matches={schedule.matches} teams={teams} renderSelector={() => selector} />
+        </>
+      )}
+    </>
+  )
 }

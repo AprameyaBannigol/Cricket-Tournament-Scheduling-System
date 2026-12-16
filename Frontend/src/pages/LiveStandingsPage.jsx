@@ -1,50 +1,99 @@
 import { useCallback } from 'react'
-import { ArrowRight, RefreshCw, Trophy } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { RefreshCw, Trophy } from 'lucide-react'
 import { statisticsApi } from '../api/statistics'
 import { scheduleWorkspacePath } from '../api/schedules'
 import { useApiResource } from '../api/useApiResource'
 import { LiveTournamentSelection } from '../components/LiveTournamentResources'
 import TournamentRequestStatus from '../components/TournamentRequestStatus'
+import { EmptyState, PageHeader, Panel } from '../components/ui'
+import { useAuth } from '../context/AuthContext'
+import { plural } from '../utils/format'
 
 export default function LiveStandingsPage() {
-  return <LiveTournamentSelection>{({ activeTournament, selector }) =>
-    <TournamentStandings tournament={activeTournament} selector={selector} />
-  }</LiveTournamentSelection>
+  return (
+    <LiveTournamentSelection>
+      {({ activeTournament, selector }) => <TournamentStandings tournament={activeTournament} selector={selector} />}
+    </LiveTournamentSelection>
+  )
+}
+
+function formatNetRunRate(value) {
+  if (value == null) return '—'
+  const number = Number(value)
+  return `${number > 0 ? '+' : ''}${number.toFixed(3)}`
 }
 
 function TournamentStandings({ tournament, selector }) {
+  const roles = useAuth()?.user?.roles ?? []
+  // Viewers cannot open the results page (see App.jsx), so the link is only shown to the others.
+  const canSeeResults = ['ADMIN', 'ORGANIZER', 'TEAM_MANAGER'].some((role) => roles.includes(role))
   const load = useCallback((signal) => statisticsApi.standings(tournament.id, signal), [tournament.id])
   const request = useApiResource(load)
-  if (request.loading || request.error) return <div className="workspace-page">
-    <header className="page-intro"><h1>Standings</h1>{selector}</header>
-    <TournamentRequestStatus {...request} subject="tournament standings" />
-  </div>
 
-  return <div className="workspace-page">
-    <header className="page-intro">
-      <span className="eyebrow">{tournament.name} · TOURNAMENT TABLE</span>
-      <h1>Standings</h1>
-      <p>Current points and net run rate from saved match results.</p>
-      {selector}
-      <div className="page-actions">
-        <Link className="button button-secondary" to={scheduleWorkspacePath('/results', tournament.id)}>Match results <ArrowRight size={16} /></Link>
-        <button className="button button-secondary" type="button" onClick={request.retry}><RefreshCw size={15} /> Refresh</button>
-      </div>
-    </header>
-    <section className="content-panel data-table-panel">
-      <div className="panel-heading"><div><span className="panel-kicker">LIVE RESULTS</span><h2>Group standings</h2></div><span className="panel-tag">{request.data.length} teams</span></div>
-      {request.data.length === 0 ? <p className="empty-filter">No teams are registered for this tournament.</p> : <div className="table-scroll">
-        <table className="dark-table data-table">
-          <thead><tr><th>Position</th><th>Team</th><th>Played</th><th>Won</th><th>Lost</th><th>Tied</th><th>No result</th><th>Points</th><th>NRR</th></tr></thead>
-          <tbody>{request.data.map((row) => <tr key={row.teamId}>
-            <td><span className={`rank ${row.position <= 2 ? 'rank-first' : ''}`}>{row.position}</span></td>
-            <td><strong>{row.team}</strong></td><td>{row.played}</td><td>{row.won}</td><td>{row.lost}</td><td>{row.tied}</td><td>{row.noResult}</td><td><b>{Number(row.points).toFixed(0)}</b></td>
-            <td>{row.netRunRate == null ? '—' : `${Number(row.netRunRate) > 0 ? '+' : ''}${Number(row.netRunRate).toFixed(3)}`}</td>
-          </tr>)}</tbody>
-        </table>
-      </div>}
-      <div className="standings-legend"><span><Trophy size={14} /> Points, then NRR, then team name determine order.</span><span>NRR uses legal balls. All-out innings use the configured full overs. Shortened innings use recorded overs; revised DLS targets are not stored, so no target-resource adjustment is applied. NRR is shown as unavailable for all-out innings without match configuration.</span></div>
-    </section>
-  </div>
+  return (
+    <>
+      <PageHeader
+        context={tournament.name}
+        title="Standings"
+        description="Points and net run rate, worked out from saved match results."
+        actions={<>
+          <button className="btn btn-secondary" type="button" onClick={request.retry} disabled={request.loading}>
+            <RefreshCw size={15} aria-hidden="true" /> Refresh
+          </button>
+          {canSeeResults && <Link className="btn btn-secondary" to={scheduleWorkspacePath('/results', tournament.id)}>Results</Link>}
+        </>}
+      />
+      <div className="page-toolbar">{selector}</div>
+
+      {request.loading || request.error ? <TournamentRequestStatus {...request} subject="standings" /> : (
+        <Panel title="Points table" subtitle={plural(request.data.length, 'team')} flush
+          footer={(
+            <p className="muted small">
+              Teams are ordered by points, then net run rate, then name. Net run rate counts legal balls.
+              An all-out innings counts as the full overs from the match rules; a shortened innings uses the overs recorded.
+              Revised (DLS) targets are not stored, so no target adjustment is made. Without match rules,
+              net run rate is not available for all-out innings.
+            </p>
+          )}>
+          {request.data.length === 0 ? (
+            <EmptyState icon={Trophy} title="No teams yet">Teams appear here once they are registered for the tournament.</EmptyState>
+          ) : (
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Team</th>
+                    <th className="num"><abbr title="Played">P</abbr></th>
+                    <th className="num"><abbr title="Won">W</abbr></th>
+                    <th className="num"><abbr title="Lost">L</abbr></th>
+                    <th className="num"><abbr title="Tied">T</abbr></th>
+                    <th className="num"><abbr title="No result">NR</abbr></th>
+                    <th className="num"><abbr title="Net run rate">NRR</abbr></th>
+                    <th className="num">Pts</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {request.data.map((row, index) => (
+                    <tr key={row.teamId} className={index === 1 && request.data.length > 2 ? 'cut-line' : ''}>
+                      <td><span className={`rank ${row.position <= 2 ? 'qualified' : ''}`}>{row.position}</span></td>
+                      <td className="cell-main">{row.team}</td>
+                      <td className="num">{row.played}</td>
+                      <td className="num">{row.won}</td>
+                      <td className="num">{row.lost}</td>
+                      <td className="num">{row.tied}</td>
+                      <td className="num">{row.noResult}</td>
+                      <td className="num">{formatNetRunRate(row.netRunRate)}</td>
+                      <td className="num"><span className="plate">{Number(row.points).toFixed(0)}</span></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Panel>
+      )}
+    </>
+  )
 }

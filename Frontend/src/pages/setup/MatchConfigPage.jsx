@@ -1,26 +1,8 @@
-/**
- * ══════════════════════════════════════════════════════════════
- *  SETUP WORKFLOW — Step 3: Match Configuration
- * ══════════════════════════════════════════════════════════════
- *  Dedicated form for cricket match formats, overs, powerplays,
- *  innings break intervals and points systems.
- */
-
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { motion } from 'framer-motion'
-import {
-  Swords,
-  ArrowRight,
-  ArrowLeft,
-  CheckCircle2,
-  Clock,
-  Settings2,
-  Shield,
-} from 'lucide-react'
-import { Card, Button, Input, SectionHeader, Badge } from '../../components/ui'
+import { ChevronLeft } from 'lucide-react'
 import { useTournamentSetup } from '../../context/TournamentSetupContext'
-import { motionPresets } from '../../design/tokens'
+import { Field, PageHeader, StatusBadge } from '../../components/ui'
 
 export default function MatchConfigPage() {
   const navigate = useNavigate()
@@ -40,195 +22,119 @@ export default function MatchConfigPage() {
     superOver: matchConfig.superOver ?? true,
   }
 
-  return <MatchConfigurationForm initial={initial} status={setupState.stepStatus.matches}
-    onBack={() => navigate('/teams')} onSave={(config) => {
-      saveMatchConfig(config)
-      updateStepStatus('matches', 'Completed')
-      navigate('/stadiums')
-    }} />
+  return (
+    <MatchConfigurationForm initial={initial} status={setupState.stepStatus.matches}
+      context="Setup step 3 of 7"
+      onBack={() => navigate('/teams')}
+      onSave={(config) => {
+        saveMatchConfig(config)
+        updateStepStatus('matches', 'Completed')
+        navigate('/stadiums')
+      }} />
+  )
 }
 
-export function MatchConfigurationForm({ initial, status, onSave, onBack, live, saving, feedback }) {
+// Shared by the demo page above and the live page (LiveSchedulingConfiguration).
+// In the live version numbers are kept as typed strings and converted when saving.
+export function MatchConfigurationForm({ initial, status, context, toolbar, onSave, onBack, live = false, saving, feedback }) {
   const [config, setConfig] = useState(initial)
 
+  // Updates one field. Demo values are stored as numbers, live values as text.
+  function setNumber(key, value) {
+    setConfig({ ...config, [key]: live ? value : Number(value) })
+  }
+
   return (
-    <motion.div className="space-y-6 max-w-4xl mx-auto" {...motionPresets.slideUp}>
-      {/* Top Workflow Banner */}
-      <div className="flex items-center justify-between p-4 bg-emerald-50 border border-emerald-200/80 rounded-xl text-emerald-900">
-        <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center font-bold text-xs">
-            3/7
+    <>
+      <PageHeader context={context} title="Match rules"
+        description="Playing conditions and the points system used for every match in this tournament."
+        actions={status && <StatusBadge status={status === 'Completed' ? 'Saved' : status} />} />
+
+      {toolbar && <div className="page-toolbar">{toolbar}</div>}
+
+      <form className="panel" onSubmit={(event) => { event.preventDefault(); onSave(config) }}>
+        <fieldset disabled={saving}>
+          <div className="form-section">
+            <div className="form-section-intro">
+              <h3>Format and overs</h3>
+              <p>The match format and how many overs each side and each bowler may bowl.</p>
+            </div>
+            <div className="form-grid">
+              <Field label="Match format">
+                <select required={live} value={config.format} onChange={(event) => setConfig({ ...config, format: event.target.value })}>
+                  {live && <option value="" disabled>Select a format</option>}
+                  {live && config.format && !['T20', 'OneDay', 'T10'].includes(config.format) && <option>{config.format}</option>}
+                  <option value="T20">T20 (20 overs)</option>
+                  <option value="OneDay">One Day (50 overs)</option>
+                  <option value="T10">T10 (10 overs)</option>
+                </select>
+              </Field>
+              <Field label="Overs per innings">
+                <input type="number" min="1" required value={config.oversPerInnings} onChange={(event) => setNumber('oversPerInnings', event.target.value)} />
+              </Field>
+              <Field label="Most overs per bowler">
+                <input type="number" min="1" required value={config.maxBowlerOvers} onChange={(event) => setNumber('maxBowlerOvers', event.target.value)} />
+              </Field>
+              <Field label="Powerplay" hint="A number of overs, or a range such as 1 to 6">
+                <input value={config.powerplayOvers} onChange={(event) => setConfig({ ...config, powerplayOvers: event.target.value })} />
+              </Field>
+            </div>
           </div>
-          <div>
-            <p className="text-xs font-bold uppercase tracking-wider text-emerald-800">
-              Tournament Setup Workflow · Step 3
-            </p>
-            <h2 className="text-sm font-bold text-emerald-950">
-              Match Rules, Overs & Points Table Configuration
-            </h2>
+
+          <div className="form-section">
+            <div className="form-section-intro">
+              <h3>Timing</h3>
+              <p>The scheduler reserves this much time for each match when placing fixtures.</p>
+            </div>
+            <div className="form-grid">
+              <Field label="Innings break (minutes)">
+                <input type="number" min="0" required={live} value={config.inningsBreakMinutes} onChange={(event) => setNumber('inningsBreakMinutes', event.target.value)} />
+              </Field>
+              <Field label="Time per match (minutes)" hint="Including the innings break">
+                <input type="number" min="1" required={live} value={config.matchDurationMinutes} onChange={(event) => setNumber('matchDurationMinutes', event.target.value)} />
+              </Field>
+            </div>
           </div>
+
+          <div className="form-section">
+            <div className="form-section-intro">
+              <h3>Points and rain rules</h3>
+              <p>Points awarded for each result, which build the standings table.</p>
+            </div>
+            <div className="form-grid-3">
+              <Field label="Win">
+                <input type="number" min="0" step={live ? 0.01 : undefined} required={live} value={config.pointsForWin} onChange={(event) => setNumber('pointsForWin', event.target.value)} />
+              </Field>
+              <Field label="Tie or no result">
+                <input type="number" min="0" step={live ? 0.01 : undefined} required={live} value={config.pointsForTie} onChange={(event) => setNumber('pointsForTie', event.target.value)} />
+              </Field>
+              <Field label="Loss">
+                <input type="number" min="0" step={live ? 0.01 : undefined} required={live} value={config.pointsForLoss} onChange={(event) => setNumber('pointsForLoss', event.target.value)} />
+              </Field>
+              <Field label="Minimum overs for DLS" hint="Leave empty if not used">
+                <input type="number" min="0" value={config.minOversForDLS} onChange={(event) => setNumber('minOversForDLS', event.target.value)} />
+              </Field>
+              {live && (
+                <div className="field form-wide">
+                  <label className="checkbox-inline">
+                    <input type="checkbox" checked={config.superOver} onChange={(event) => setConfig({ ...config, superOver: event.target.checked })} />
+                    Decide tied matches with a super over
+                  </label>
+                </div>
+              )}
+            </div>
+          </div>
+        </fieldset>
+
+        {feedback && <div className="form-notice">{feedback}</div>}
+
+        <div className="form-footer">
+          <button className="btn btn-ghost" type="button" onClick={onBack}><ChevronLeft size={16} /> Teams</button>
+          <button className="btn btn-primary" type="submit" disabled={saving}>
+            {saving ? 'Saving…' : 'Save and continue to stadiums'}
+          </button>
         </div>
-
-        <Badge variant={live && status !== 'Completed' ? 'neutral' : 'success'} dot>
-          {status}
-        </Badge>
-      </div>
-
-      <Card className="p-6 sm:p-8" hover={false}>
-        <SectionHeader
-          title="Innings, Overs & Timing Rules"
-          subtitle="Define standard playing conditions for schedule slot optimization"
-        />
-
-        <form onSubmit={(e) => { e.preventDefault(); onSave(config) }} className="space-y-6 mt-4">
-          <fieldset disabled={saving} className="space-y-6">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Cricket Match Format *
-              </label>
-              <select
-                required={live}
-                value={config.format}
-                onChange={(e) => setConfig({ ...config, format: e.target.value })}
-                className="w-full px-3 py-2 bg-white border border-slate-200 text-xs text-slate-800 rounded-lg focus:outline-none focus:border-emerald-600 shadow-xs"
-              >
-                {live && <option value="" disabled>Select match format</option>}
-                {live && config.format && !['T20', 'OneDay', 'T10'].includes(config.format) && <option>{config.format}</option>}
-                <option value="T20">Twenty20 (20 Overs)</option>
-                <option value="OneDay">One Day (50 Overs)</option>
-                <option value="T10">Ten10 (10 Overs - Short)</option>
-              </select>
-            </div>
-
-            <div>
-              <Input
-                label="Overs Per Innings"
-                min={live ? 1 : undefined}
-                type="number"
-                value={config.oversPerInnings}
-                onChange={(e) => setConfig({ ...config, oversPerInnings: live ? e.target.value : Number(e.target.value) })}
-                required
-              />
-            </div>
-
-            <div>
-              <Input
-                label="Max Overs Per Bowler"
-                min={live ? 1 : undefined}
-                type="number"
-                value={config.maxBowlerOvers}
-                onChange={(e) => setConfig({ ...config, maxBowlerOvers: live ? e.target.value : Number(e.target.value) })}
-                required
-              />
-            </div>
-
-            <div>
-              <Input
-                label="Powerplay Overs Window"
-                value={config.powerplayOvers}
-                onChange={(e) => setConfig({ ...config, powerplayOvers: e.target.value })}
-                placeholder="e.g. 1 to 6"
-              />
-            </div>
-
-            <div>
-              <Input
-                label="Innings Break (Minutes)"
-                min={live ? 0 : undefined} required={live}
-                type="number"
-                value={config.inningsBreakMinutes}
-                onChange={(e) => setConfig({ ...config, inningsBreakMinutes: live ? e.target.value : Number(e.target.value) })}
-              />
-            </div>
-
-            <div>
-              <Input
-                label="Total Slot Budget (Minutes)"
-                min={live ? 1 : undefined} required={live}
-                type="number"
-                value={config.matchDurationMinutes}
-                onChange={(e) => setConfig({ ...config, matchDurationMinutes: live ? e.target.value : Number(e.target.value) })}
-              />
-            </div>
-          </div>
-
-          <div className="pt-4 border-t border-slate-100">
-            <h3 className="text-sm font-bold text-slate-900 mb-3">
-              Points System & Tie-Breaker
-            </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-              <div>
-                <Input
-                  label="Points for Win"
-                  min={live ? 0 : undefined} step={live ? 0.01 : undefined} required={live}
-                  type="number"
-                  value={config.pointsForWin}
-                  onChange={(e) => setConfig({ ...config, pointsForWin: live ? e.target.value : Number(e.target.value) })}
-                />
-              </div>
-              <div>
-                <Input
-                  label="Points for Tie / Washout"
-                  min={live ? 0 : undefined} step={live ? 0.01 : undefined} required={live}
-                  type="number"
-                  value={config.pointsForTie}
-                  onChange={(e) => setConfig({ ...config, pointsForTie: live ? e.target.value : Number(e.target.value) })}
-                />
-              </div>
-              <div>
-                <Input
-                  label="Points for Loss"
-                  min={live ? 0 : undefined} step={live ? 0.01 : undefined} required={live}
-                  type="number"
-                  value={config.pointsForLoss}
-                  onChange={(e) => setConfig({ ...config, pointsForLoss: live ? e.target.value : Number(e.target.value) })}
-                />
-              </div>
-              <div>
-                <Input
-                  label="Min Overs for DLS Rain Rule"
-                  min={live ? 0 : undefined}
-                  type="number"
-                  value={config.minOversForDLS}
-                  onChange={(e) => setConfig({ ...config, minOversForDLS: live ? e.target.value : Number(e.target.value) })}
-                />
-              </div>
-            </div>
-          </div>
-
-          {live && <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
-            <input type="checkbox" checked={config.superOver}
-              onChange={(e) => setConfig({ ...config, superOver: e.target.checked })} />
-            Enable Super Over
-          </label>}
-          </fieldset>
-          {feedback}
-
-          <div className="pt-6 border-t border-slate-100 flex items-center justify-between">
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              icon={ArrowLeft}
-              onClick={onBack}
-            >
-              Back to Teams
-            </Button>
-
-            <Button
-              type="submit"
-              disabled={saving}
-              variant="primary"
-              size="md"
-              iconRight={ArrowRight}
-              className="bg-emerald-700 hover:bg-emerald-800"
-            >
-              {saving ? 'Saving…' : 'Save & Proceed to Stadium Registration'}
-            </Button>
-          </div>
-        </form>
-      </Card>
-    </motion.div>
+      </form>
+    </>
   )
 }
