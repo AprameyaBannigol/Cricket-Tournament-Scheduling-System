@@ -14,4 +14,19 @@ Open a tournament to manage its teams, stadiums, and officials. Each page lists,
 
 Use **Demo mode** in the navigation or open `/demo`. Demo data and changes are saved in this browser. The sample workspace includes the tournament and resource management demo, setup preferences, allocation, fixtures, conflict resolution, results, standings, versions, and analytics. The demo does not call the tournament API.
 
-Run `npm run build` to create the production bundle.
+## Scripts
+
+- `npm run dev` starts the development server.
+- `npm run build` creates the production bundle in `dist/`.
+- `npm run lint` checks the code with ESLint (`eslint.config.js`).
+- `npm test` runs the Node tests in `tests/`.
+
+## Styling
+
+All styles live in `src/index.css` as plain CSS with CSS variables (no Tailwind). Shared components are in `src/components/ui.jsx`. The colour theme (light, dark or match the device) is chosen in Settings, saved in `localStorage` and applied by `src/theme.js`.
+
+## Known backend limits
+
+- There are no endpoints for changing a password, profile or notifications, so Settings shows these as unavailable.
+- The "Respect ground blackout dates" and "Keep a reserve day" constraints are saved by the backend, but the scheduler does not read them yet.
+

@@ -219,7 +219,6 @@ export function TournamentSetupProvider({ children }) {
   const [demo, setDemo] = useState(readStoredData)
   const [activePresetKey, setActivePresetKey] = useState('inProgress')
   const [setupState, setSetupState] = useState(PRESETS.inProgress)
-  const [createModalOpen, setCreateModalOpen] = useState(false)
 
   useEffect(() => {
     try {
@@ -561,8 +560,6 @@ export function TournamentSetupProvider({ children }) {
     loadPreset,
     updateStepStatus,
     updateTournament,
-    createModalOpen,
-    setCreateModalOpen,
     demo,
     tournaments: demo.tournaments,
     teams: demo.teams,
