@@ -13,16 +13,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.example.backend.e2.entity.Fixture;
-import com.example.backend.e2.entity.Match;
 import com.example.backend.e2.entity.MatchConfiguration;
 import com.example.backend.e2.entity.MatchResult;
-import com.example.backend.e2.entity.ScheduleVersion;
 import com.example.backend.e2.entity.Team;
 import com.example.backend.e2.repository.FixtureRepository;
 import com.example.backend.e2.repository.MatchConfigurationRepository;
 import com.example.backend.e2.repository.MatchRepository;
 import com.example.backend.e2.repository.MatchResultRepository;
-import com.example.backend.e2.repository.ScheduleVersionRepository;
 import com.example.backend.e2.repository.TeamRepository;
 import com.example.backend.e2.repository.TournamentRepository;
 import com.example.backend.e3.dto.StandingsRow;
@@ -38,18 +35,16 @@ public class TournamentStatisticsService {
     private final TeamRepository teams;
     private final MatchResultRepository results;
     private final MatchConfigurationRepository configurations;
-    private final ScheduleVersionRepository versions;
     private final MatchRepository matches;
 
     public TournamentStatisticsService(TournamentRepository tournaments, FixtureRepository fixtures,
             TeamRepository teams, MatchResultRepository results, MatchConfigurationRepository configurations,
-            ScheduleVersionRepository versions, MatchRepository matches) {
+            MatchRepository matches) {
         this.tournaments = tournaments;
         this.fixtures = fixtures;
         this.teams = teams;
         this.results = results;
         this.configurations = configurations;
-        this.versions = versions;
         this.matches = matches;
     }
 
@@ -134,8 +129,10 @@ public class TournamentStatisticsService {
             else if (type.equals("TIED")) { completed++; tied++; }
             else if (type.equals("ABANDONED")) abandoned++;
             else if (type.equals("NO_RESULT")) noResult++;
-            totalRuns += result.getTeam1Score() + result.getTeam2Score();
-            totalWickets += result.getTeam1Wickets() + result.getTeam2Wickets();
+            if (type.equals("COMPLETED") || type.equals("TIED")) {
+                totalRuns += result.getTeam1Score() + result.getTeam2Score();
+                totalWickets += result.getTeam1Wickets() + result.getTeam2Wickets();
+            }
             if (type.equals("COMPLETED") && result.getWinnerTeam() != null) {
                 Long winnerId = result.getWinnerTeam().getTeamId();
                 Long loserId = result.getFixture().getTeam1().getTeamId().equals(winnerId)
@@ -156,7 +153,7 @@ public class TournamentStatisticsService {
                 }).sorted(Comparator.comparingInt(TournamentAnalytics.TeamPerformance::wins).reversed()
                     .thenComparingInt(TournamentAnalytics.TeamPerformance::losses)
                     .thenComparing(TournamentAnalytics.TeamPerformance::team, String.CASE_INSENSITIVE_ORDER)).toList();
-        Map<Long, StadiumCount> stadiumCounts = latestMatches(tournamentId).values().stream()
+        Map<Long, StadiumCount> stadiumCounts = matches.findLatestByFixture(tournamentId).values().stream()
                 .collect(Collectors.toMap(match -> match.getStadium().getStadiumId(),
                         match -> new StadiumCount(match.getStadium().getStadiumId(), match.getStadium().getName(), 1),
                         (a, b) -> new StadiumCount(a.id, a.name, a.fixtures + b.fixtures)));
@@ -174,19 +171,6 @@ public class TournamentStatisticsService {
         List<Long> ids = tournamentFixtures.stream().map(Fixture::getFixtureId).toList();
         return results.findAllByFixture_FixtureIdIn(ids).stream()
                 .collect(Collectors.toMap(result -> result.getFixture().getFixtureId(), result -> result));
-    }
-
-    private Map<Long, Match> latestMatches(Long tournamentId) {
-        Map<Long, Match> latest = new HashMap<>();
-        for (ScheduleVersion version : versions.findAllByTournament_TournamentId(tournamentId)) {
-            for (Match match : matches.findAllByScheduleVersion_VersionId(version.getVersionId())) {
-                Long fixtureId = match.getFixture().getFixtureId();
-                Match previous = latest.get(fixtureId);
-                if (previous == null || match.getScheduleVersion().getCreatedAt()
-                        .isAfter(previous.getScheduleVersion().getCreatedAt())) latest.put(fixtureId, match);
-            }
-        }
-        return latest;
     }
 
     private void requireTournament(Long id) {

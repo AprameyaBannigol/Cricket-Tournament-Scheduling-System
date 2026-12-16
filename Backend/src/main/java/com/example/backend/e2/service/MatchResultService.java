@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -22,7 +23,6 @@ import com.example.backend.e2.repository.FixtureRepository;
 import com.example.backend.e2.repository.MatchRepository;
 import com.example.backend.e2.repository.MatchResultRepository;
 import com.example.backend.e2.repository.MatchConfigurationRepository;
-import com.example.backend.e2.repository.ScheduleVersionRepository;
 import com.example.backend.e2.repository.TournamentRepository;
 
 import jakarta.persistence.EntityNotFoundException;
@@ -34,27 +34,28 @@ public class MatchResultService {
     private final FixtureRepository fixtures;
     private final MatchRepository matches;
     private final MatchResultRepository results;
-    private final ScheduleVersionRepository versions;
     private final MatchConfigurationRepository configurations;
 
     public MatchResultService(TournamentRepository tournaments, FixtureRepository fixtures,
-            MatchRepository matches, MatchResultRepository results, ScheduleVersionRepository versions,
+            MatchRepository matches, MatchResultRepository results,
             MatchConfigurationRepository configurations) {
         this.tournaments = tournaments;
         this.fixtures = fixtures;
         this.matches = matches;
         this.results = results;
-        this.versions = versions;
         this.configurations = configurations;
     }
 
     @Transactional(readOnly = true)
     public List<TournamentMatchResult> list(Long tournamentId) {
         requireTournament(tournamentId);
-        return fixtures.findAllByTournament_TournamentId(tournamentId).stream()
-            .map(fixture -> findLatestMatch(tournamentId, fixture))
-            .filter(java.util.Optional::isPresent).map(java.util.Optional::get)
-            .map(this::map).sorted(Comparator.comparing(TournamentMatchResult::startTime)
+        Map<Long, Match> latest = matches.findLatestByFixture(tournamentId);
+        Map<Long, MatchResult> resultByFixture = latest.isEmpty() ? Map.of()
+            : results.findAllByFixture_FixtureIdIn(latest.keySet()).stream()
+                .collect(Collectors.toMap(row -> row.getFixture().getFixtureId(), row -> row));
+        return latest.values().stream()
+            .map(match -> map(match, resultByFixture.get(match.getFixture().getFixtureId())))
+            .sorted(Comparator.comparing(TournamentMatchResult::startTime)
                 .thenComparing(TournamentMatchResult::matchNumber)).toList();
     }
 
@@ -116,10 +117,7 @@ public class MatchResultService {
     }
 
     private java.util.Optional<Match> findLatestMatch(Long tournamentId, Fixture fixture) {
-        return versions.findAllByTournament_TournamentId(tournamentId).stream()
-            .flatMap(version -> matches.findAllByScheduleVersion_VersionId(version.getVersionId()).stream())
-            .filter(match -> match.getFixture().getFixtureId().equals(fixture.getFixtureId()))
-            .max(Comparator.comparing(match -> match.getScheduleVersion().getCreatedAt()));
+        return java.util.Optional.ofNullable(matches.findLatestByFixture(tournamentId).get(fixture.getFixtureId()));
     }
     private Fixture fixture(Long tournamentId, Long fixtureId) {
         Fixture fixture = fixtures.findById(fixtureId).orElseThrow(() -> new EntityNotFoundException("Fixture not found"));
@@ -139,7 +137,7 @@ public class MatchResultService {
         int overs = Integer.parseInt(parts[0]);
         int balls = parts.length == 1 ? 0 : Integer.parseInt(parts[1]);
         if (overs > limit || (overs == limit && balls > 0))
-            throw new IllegalArgumentException("Overs must be greater than zero and no more than " + limit);
+            throw new IllegalArgumentException("Overs cannot exceed the configured limit of " + limit);
     }
     // Converts cricket notation such as 17.3 into 17*6+3 legal balls.
     private static int oversToBalls(String value) {
@@ -152,8 +150,10 @@ public class MatchResultService {
             .divide(new BigDecimal("10")));
     }
     private TournamentMatchResult map(Match match) {
+        return map(match, results.findByFixture_FixtureId(match.getFixture().getFixtureId()).orElse(null));
+    }
+    private TournamentMatchResult map(Match match, MatchResult row) {
         Fixture fixture = match.getFixture();
-        MatchResult row = results.findByFixture_FixtureId(fixture.getFixtureId()).orElse(null);
         Result result = row == null ? null : new Result(row.getResultId(), row.getResultType(),
             row.getTeam1Score(), row.getTeam1Wickets(), row.getTeam1Overs().toPlainString(),
             row.getTeam2Score(), row.getTeam2Wickets(), row.getTeam2Overs().toPlainString(),

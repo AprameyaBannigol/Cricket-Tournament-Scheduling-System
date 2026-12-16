@@ -114,6 +114,24 @@ class AuthenticationIntegrationTest {
     }
 
     @Test
+    void repeatedWrongPasswordsLockSignInForThatEmail() throws Exception {
+        String password = randomPassword();
+        AppUser target = users.saveAndFlush(new AppUser("locked-" + UUID.randomUUID() + "@example.org",
+                encoder.encode(password), Set.of(AppRole.VIEWER)));
+        for (int i = 0; i < 5; i++) {
+            mvc.perform(post("/api/auth/login").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                    .content(loginJson(target.getEmail(), randomPassword(), AppRole.VIEWER)))
+                .andExpect(status().isUnauthorized());
+        }
+        mvc.perform(post("/api/auth/login").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(loginJson(target.getEmail().toUpperCase(), password, AppRole.VIEWER)))
+            .andExpect(status().isTooManyRequests())
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().exists("Retry-After"))
+            .andExpect(jsonPath("$.detail").value("Too many failed sign-in attempts. Try again in 15 minutes."));
+        loginSession("viewer@example.org", testPassword, AppRole.VIEWER);
+    }
+
+    @Test
     void disabledAccountCannotAuthenticate() throws Exception {
         AppUser disabled = users.saveAndFlush(new AppUser("disabled@example.org", encoder.encode(testPassword), Set.of(AppRole.VIEWER)));
         jdbc.update("update app_user set enabled=false where user_id=?", disabled.getId());
@@ -153,6 +171,34 @@ class AuthenticationIntegrationTest {
                 .content("{\"name\":\"Viewer attempt\"}"))
             .andExpect(status().isForbidden());
         mvc.perform(get("/api/tournaments")).andExpect(status().isOk());
+    }
+
+    @Test
+    void sessionEndsWhenItsRoleIsRemovedOrTheAccountIsDisabledOrDeleted() throws Exception {
+        String password = randomPassword();
+        AppUser organizer = users.saveAndFlush(new AppUser("revoked-" + UUID.randomUUID() + "@example.org",
+                encoder.encode(password), Set.of(AppRole.ORGANIZER)));
+        MockHttpSession session = loginSession(organizer.getEmail(), password, AppRole.ORGANIZER);
+        mvc.perform(get("/api/organizer/dashboard").session(session)).andExpect(status().isOk());
+
+        AppUser admin = saveAdmin();
+        MockHttpSession adminSession = loginSession(admin.getEmail(), adminPassword);
+        mvc.perform(put("/api/admin/accounts/{id}/roles", organizer.getId()).session(adminSession).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"roles\":[\"VIEWER\"]}"))
+            .andExpect(status().isOk());
+        mvc.perform(get("/api/organizer/dashboard").session(session)).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/auth/me").session(session)).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/tournaments").session(session)).andExpect(status().isOk());
+
+        MockHttpSession viewerSession = loginSession(organizer.getEmail(), password, AppRole.VIEWER);
+        jdbc.update("update app_user set enabled=false where user_id=?", organizer.getId());
+        mvc.perform(get("/api/auth/me").session(viewerSession)).andExpect(status().isUnauthorized());
+
+        AppUser deleted = users.saveAndFlush(new AppUser("deleted-" + UUID.randomUUID() + "@example.org",
+                encoder.encode(password), Set.of(AppRole.VIEWER)));
+        MockHttpSession deletedSession = loginSession(deleted.getEmail(), password, AppRole.VIEWER);
+        users.deleteById(deleted.getId());
+        mvc.perform(get("/api/auth/me").session(deletedSession)).andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -209,6 +255,12 @@ class AuthenticationIntegrationTest {
         mvc.perform(get("/api/team-manager/dashboard").session(managerSession)).andExpect(status().isOk());
         mvc.perform(get("/api/team-manager/dashboard").session(viewerSession)).andExpect(status().isForbidden());
         mvc.perform(get("/api/tournaments/961").session(viewerSession)).andExpect(status().isOk());
+        String readiness = "/api/tournaments/961/schedules/readiness";
+        mvc.perform(get(readiness)).andExpect(status().isUnauthorized());
+        mvc.perform(get(readiness).session(viewerSession)).andExpect(status().isForbidden());
+        mvc.perform(get(readiness).session(managerSession)).andExpect(status().isForbidden());
+        mvc.perform(get(readiness).session(organizerSession)).andExpect(status().isOk());
+        mvc.perform(get(readiness).session(adminSession)).andExpect(status().isOk());
         String tournamentUpdate = "{\"name\":\"Updated Role Matrix Cup\"}";
         mvc.perform(put("/api/tournaments/961").session(adminSession).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(tournamentUpdate)).andExpect(status().isOk());

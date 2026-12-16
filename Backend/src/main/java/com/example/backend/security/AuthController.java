@@ -36,14 +36,16 @@ public class AuthController {
     private final SecurityContextRepository contextRepository;
     private final AppUserRepository users;
     private final CookieCsrfTokenRepository csrfTokens;
+    private final LoginAttemptLimiter loginAttempts;
 
     public AuthController(AuthenticationManager authenticationManager,
             SecurityContextRepository contextRepository, AppUserRepository users,
-            CookieCsrfTokenRepository csrfTokens) {
+            CookieCsrfTokenRepository csrfTokens, LoginAttemptLimiter loginAttempts) {
         this.authenticationManager = authenticationManager;
         this.contextRepository = contextRepository;
         this.users = users;
         this.csrfTokens = csrfTokens;
+        this.loginAttempts = loginAttempts;
     }
 
     @GetMapping("/csrf")
@@ -53,10 +55,19 @@ public class AuthController {
     @PostMapping("/login")
     public ResponseEntity<?> login(@Valid @RequestBody LoginRequest request,
             HttpServletRequest servletRequest, HttpServletResponse servletResponse) {
+        String email = request.email().trim().toLowerCase();
+        java.time.Duration locked = loginAttempts.lockRemaining(email);
+        if (!locked.isZero()) {
+            long minutes = Math.max(1, (locked.toSeconds() + 59) / 60);
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                    .header(org.springframework.http.HttpHeaders.RETRY_AFTER, String.valueOf(locked.toSeconds()))
+                    .body(new ApiError(429, "Too many failed sign-in attempts. Try again in " + minutes + " minute"
+                            + (minutes == 1 ? "" : "s") + "."));
+        }
         try {
             Authentication authenticated = authenticationManager.authenticate(
-                    org.springframework.security.authentication.UsernamePasswordAuthenticationToken.unauthenticated(
-                            request.email().trim().toLowerCase(), request.password()));
+                    UsernamePasswordAuthenticationToken.unauthenticated(email, request.password()));
+            loginAttempts.recordSuccess(email);
             String selectedAuthority = "ROLE_" + request.selectedRole().name();
             boolean roleAssigned = authenticated.getAuthorities().stream()
                     .anyMatch(authority -> authority.getAuthority().equals(selectedAuthority));
@@ -76,6 +87,7 @@ public class AuthController {
             csrfTokens.saveToken(null, servletRequest, servletResponse);
             return ResponseEntity.ok(currentUser(roleContext));
         } catch (AuthenticationException exception) {
+            loginAttempts.recordFailure(email);
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .body(new ApiError(401, "Invalid email or password"));
         }

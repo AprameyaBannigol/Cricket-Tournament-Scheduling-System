@@ -13,6 +13,7 @@ import com.example.backend.e2.dto.ScheduleVersionSummary;
 import com.example.backend.e2.dto.TournamentMatchResult;
 import com.example.backend.e2.service.MatchResultService;
 import com.example.backend.e2.service.TournamentScheduleApiService;
+import com.example.backend.e2.service.TournamentSchedulingDataLoader;
 import com.example.backend.e3.dto.OfficialRequest;
 import com.example.backend.e3.dto.StadiumRequest;
 import com.example.backend.e3.dto.TeamRequest;
@@ -63,7 +64,8 @@ public class OrganizerDashboardService {
         List<ScheduleVersionSummary> versions = schedules.listSchedules(tournamentId);
         ScheduleVersionSummary latest = versions.isEmpty() ? null : versions.get(0);
         TournamentAnalytics analytics = statistics.analytics(tournamentId);
-        LocalDateTime now = LocalDateTime.now();
+        // Compare in the tournament zone; the server (Render) runs in UTC.
+        LocalDateTime now = LocalDateTime.now(TournamentSchedulingDataLoader.TOURNAMENT_TIME_ZONE);
         long upcoming = matchResults.list(tournamentId).stream()
                 .filter(match -> match.result() == null && match.startTime() != null && match.startTime().isAfter(now))
                 .count();

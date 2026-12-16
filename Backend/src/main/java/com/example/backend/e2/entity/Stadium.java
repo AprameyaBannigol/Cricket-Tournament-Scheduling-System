@@ -47,6 +47,13 @@ public class Stadium {
     @Column(name = "availability_status")
     private String availabilityStatus;
 
+    // WGS84 coordinates used for weather forecasts; both are set or both are null.
+    @Column(name = "latitude")
+    private Double latitude;
+
+    @Column(name = "longitude")
+    private Double longitude;
+
     public Stadium() {
     }
 
@@ -128,5 +135,21 @@ public class Stadium {
 
     public void setAvailabilityStatus(String availabilityStatus) {
         this.availabilityStatus = availabilityStatus;
+    }
+
+    public Double getLatitude() {
+        return latitude;
+    }
+
+    public void setLatitude(Double latitude) {
+        this.latitude = latitude;
+    }
+
+    public Double getLongitude() {
+        return longitude;
+    }
+
+    public void setLongitude(Double longitude) {
+        this.longitude = longitude;
     }
 }
