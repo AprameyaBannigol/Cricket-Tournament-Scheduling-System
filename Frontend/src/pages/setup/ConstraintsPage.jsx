@@ -1,26 +1,8 @@
-/**
- * ══════════════════════════════════════════════════════════════
- *  SETUP WORKFLOW — Step 7: Scheduling Constraints
- * ══════════════════════════════════════════════════════════════
- *  Scheduling preferences used in the local setup demonstration.
- */
-
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { motion } from 'framer-motion'
-import {
-  Sparkles,
-  ArrowRight,
-  ArrowLeft,
-  CheckCircle2,
-  ShieldCheck,
-  AlertTriangle,
-  Sliders,
-  Cpu,
-} from 'lucide-react'
-import { Card, Button, Input, SectionHeader, Badge } from '../../components/ui'
+import { ChevronLeft } from 'lucide-react'
 import { useTournamentSetup } from '../../context/TournamentSetupContext'
-import { motionPresets } from '../../design/tokens'
+import { Field, PageHeader, StatusBadge } from '../../components/ui'
 
 export default function ConstraintsPage() {
   const navigate = useNavigate()
@@ -29,226 +11,156 @@ export default function ConstraintsPage() {
   const initial = {
     minRestHours: constraints.minimumRecoveryHours,
     maxMatchesPerDayPerTeam: constraints.maxMatchesPerTeamPerDay,
-    maxMatchesPerGroundPerDay: 2,
-    noBackToBackNightMorning: true,
-    balancedHomeAway: true,
-    fairVenueDistribution: true,
+    maxMatchesPerGroundPerDay: constraints.maxMatchesPerGroundPerDay ?? 2,
+    noBackToBackNightMorning: constraints.noBackToBackNightMorning ?? true,
+    balancedHomeAway: constraints.balancedHomeAway ?? true,
     umpireClashPrevention: constraints.avoidOfficialBlackouts,
-    reserveDayEnforcement: true,
     travelBufferHours: constraints.travelBufferHours,
   }
 
-  return <SchedulingConstraintsForm initial={initial} status={setupState.stepStatus.constraints}
-    onBack={() => navigate('/availability')} onSave={(rules) => {
-      saveConstraints({
-        ...rules,
-        minimumRecoveryHours: rules.minRestHours,
-        maxMatchesPerTeamPerDay: rules.maxMatchesPerDayPerTeam,
-        avoidOfficialBlackouts: rules.umpireClashPrevention,
-      })
-      updateStepStatus('constraints', 'Completed')
-      navigate('/schedule/generate')
-    }} />
+  return (
+    <SchedulingConstraintsForm initial={initial} status={setupState.stepStatus.constraints}
+      context="Setup step 7 of 7"
+      onBack={() => navigate('/availability')}
+      onSave={(rules) => {
+        saveConstraints({
+          ...constraints,
+          ...rules,
+          minimumRecoveryHours: rules.minRestHours,
+          maxMatchesPerTeamPerDay: rules.maxMatchesPerDayPerTeam,
+          avoidOfficialBlackouts: rules.umpireClashPrevention,
+        })
+        updateStepStatus('constraints', 'Completed')
+        navigate('/schedule/generate')
+      }} />
+  )
 }
 
-export function SchedulingConstraintsForm({ initial, status, onSave, onBack, live, saving, feedback }) {
+// One checkbox with a title and an explanation underneath.
+function RuleCheckbox({ checked, onChange, title, children }) {
+  return (
+    <label className="check-row">
+      <input type="checkbox" checked={Boolean(checked)} onChange={(event) => onChange(event.target.checked)} />
+      <span><strong>{title}</strong><span>{children}</span></span>
+    </label>
+  )
+}
+
+// Shared by the demo page above and the live page (LiveSchedulingConfiguration).
+export function SchedulingConstraintsForm({ initial, status, context, toolbar, extraLinks, onSave, onBack, live = false, saving, feedback }) {
   const [rules, setRules] = useState(initial)
 
-  return (
-    <motion.div className="space-y-6 max-w-4xl mx-auto" {...motionPresets.slideUp}>
-      {/* Top Workflow Banner */}
-      <div className="flex items-center justify-between p-4 bg-emerald-50 border border-emerald-200/80 rounded-xl text-emerald-900">
-        <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center font-bold text-xs">
-            7/7
-          </div>
-          <div>
-            <p className="text-xs font-bold uppercase tracking-wider text-emerald-800">
-              Tournament Setup Workflow · Final Step 7
-            </p>
-            <h2 className="text-sm font-bold text-emerald-950">
-              Scheduling Preferences
-            </h2>
-          </div>
-        </div>
+  function set(key, value) {
+    setRules({ ...rules, [key]: value })
+  }
 
-        <fieldset disabled={saving} className="max-w-xs">
-          <Input
-            label="Minimum team travel buffer (hours)"
-            type="number"
-            min="0"
-            max={live ? undefined : 24}
-            step={live ? "any" : undefined}
-            form={live ? "scheduling-constraints-form" : undefined}
-            required={live}
-            value={rules.travelBufferHours}
-            onChange={(e) => setRules({ ...rules, travelBufferHours: live ? e.target.value : Number(e.target.value) })}
-          />
-          <p className="text-[11px] text-slate-500 mt-1">{live
-            ? 'When travel checks are enabled, every directed stadium pair needs a saved travel time. The larger of that time and this minimum applies.'
-            : 'Stored as a local demo preference; travel times are not mapped.'}</p>
+  // Live values stay as typed text (converted when saving); demo values are numbers.
+  function setNumber(key, value) {
+    set(key, live ? value : Number(value))
+  }
+
+  return (
+    <>
+      <PageHeader context={context} title="Scheduling constraints"
+        description={live
+          ? 'Rules the scheduler must follow when it places fixtures.'
+          : 'Rest and limits used when generating demo fixtures.'}
+        actions={status && <StatusBadge status={status === 'Completed' ? 'Saved' : status} />} />
+
+      {toolbar && <div className="page-toolbar">{toolbar}</div>}
+
+      <form className="panel" onSubmit={(event) => { event.preventDefault(); onSave(rules) }}>
+        <fieldset disabled={saving}>
+          <div className="form-section">
+            <div className="form-section-intro">
+              <h3>Rest and limits</h3>
+              <p>How much a team may play, and how long it rests between matches.</p>
+            </div>
+            <div className="form-grid">
+              <Field label="Rest between a team’s matches (hours)" hint="From the end of one match to the start of the next">
+                <input type="number" required min={live ? 0 : 12} max={live ? undefined : 72} step={live ? 'any' : undefined}
+                  value={rules.minRestHours} onChange={(event) => setNumber('minRestHours', event.target.value)} />
+              </Field>
+              <Field label="Most matches per team per day">
+                <input type="number" required min="1" max={live ? undefined : 2}
+                  value={rules.maxMatchesPerDayPerTeam} onChange={(event) => setNumber('maxMatchesPerDayPerTeam', event.target.value)} />
+              </Field>
+              <Field label="Most matches per ground per day">
+                <input type="number" required min="1" max={live ? undefined : 3}
+                  value={rules.maxMatchesPerGroundPerDay} onChange={(event) => setNumber('maxMatchesPerGroundPerDay', event.target.value)} />
+              </Field>
+            </div>
+          </div>
+
+          <div className="form-section">
+            <div className="form-section-intro">
+              <h3>Travel</h3>
+              <p>
+                {live
+                  ? 'With travel checks on, every pair of grounds needs a travel time. The larger of that time and the minimum below is used.'
+                  : 'Kept as a preference in the demo; travel between grounds is not mapped.'}
+              </p>
+            </div>
+            <div className="stack-sm">
+              {live && (
+                <RuleCheckbox checked={rules.travelConstraintEnabled} onChange={(value) => set('travelConstraintEnabled', value)}
+                  title="Check travel time between grounds">
+                  A team will not be scheduled at a new ground before it could get there.
+                </RuleCheckbox>
+              )}
+              <Field label="Minimum travel time (hours)">
+                <input type="number" required={live} min="0" max={live ? undefined : 24} step={live ? 'any' : undefined}
+                  value={rules.travelBufferHours} onChange={(event) => setNumber('travelBufferHours', event.target.value)} />
+              </Field>
+              {extraLinks}
+            </div>
+          </div>
+
+          <div className="form-section">
+            <div className="form-section-intro">
+              <h3>Other rules</h3>
+              <p>{live ? 'Switch individual checks on or off.' : 'Recorded as preferences for the demo.'}</p>
+            </div>
+            <div className="stack-sm">
+              <RuleCheckbox checked={rules.noBackToBackNightMorning} onChange={(value) => set('noBackToBackNightMorning', value)}
+                title="No morning match after a night match">
+                A team that played under lights is not scheduled the next morning.
+              </RuleCheckbox>
+              <RuleCheckbox checked={rules.umpireClashPrevention} onChange={(value) => set('umpireClashPrevention', value)}
+                title="Respect officials’ unavailable dates">
+                Officials are not assigned on dates they marked as unavailable.
+              </RuleCheckbox>
+              {live && (
+                <>
+                  <RuleCheckbox checked={rules.avoidGroundBlackouts} onChange={(value) => set('avoidGroundBlackouts', value)}
+                    title="Respect ground blackout dates">
+                    Saved with the constraints. The scheduler does not apply this rule yet.
+                  </RuleCheckbox>
+                  <RuleCheckbox checked={rules.reserveDayEnforcement} onChange={(value) => set('reserveDayEnforcement', value)}
+                    title="Keep a reserve day">
+                    Saved with the constraints. The scheduler does not apply this rule yet.
+                  </RuleCheckbox>
+                </>
+              )}
+              {!live && (
+                <RuleCheckbox checked={rules.balancedHomeAway} onChange={(value) => set('balancedHomeAway', value)}
+                  title="Spread matches fairly across grounds">
+                  Each team plays at a range of grounds.
+                </RuleCheckbox>
+              )}
+            </div>
+          </div>
         </fieldset>
 
-        <Badge
-          variant={status === 'Completed' ? 'success' : 'neutral'}
-          dot
-        >
-          {status}
-        </Badge>
-      </div>
+        {feedback && <div className="form-notice">{feedback}</div>}
 
-      <Card className="p-6 sm:p-8" hover={false}>
-        <SectionHeader
-          title="Scheduling Preferences"
-          subtitle="Record scheduling preferences for review. Constraint enforcement is not connected in this frontend."
-        />
-
-        <form id={live ? 'scheduling-constraints-form' : undefined}
-          onSubmit={(e) => { e.preventDefault(); onSave(rules) }} className="space-y-6 mt-4">
-          <fieldset disabled={saving} className="space-y-6">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
-            <div>
-              <Input
-                label="Min Team Rest Interval (Hours) *"
-                type="number"
-                min={live ? 0 : 12}
-                max={live ? undefined : 72}
-                step={live ? "any" : undefined}
-                value={rules.minRestHours}
-                onChange={(e) => setRules({ ...rules, minRestHours: live ? e.target.value : Number(e.target.value) })}
-                required
-              />
-              <p className="text-[11px] text-slate-500 mt-1">
-                {live ? 'Minimum time from one match ending to the next match starting for the same team.'
-                  : 'Preference only; no recovery validation is performed here.'}
-              </p>
-            </div>
-
-            <div>
-              <Input
-                label="Max Matches / Team / Day *"
-                type="number"
-                min="1"
-                max={live ? undefined : 2}
-                value={rules.maxMatchesPerDayPerTeam}
-                onChange={(e) => setRules({ ...rules, maxMatchesPerDayPerTeam: live ? e.target.value : Number(e.target.value) })}
-                required
-              />
-              <p className="text-[11px] text-slate-500 mt-1">
-                Preference only; not enforced by an allocation engine here.
-              </p>
-            </div>
-
-            <div>
-              <Input
-                label="Max Matches / Stadium / Day *"
-                type="number"
-                min="1"
-                max={live ? undefined : 3}
-                value={rules.maxMatchesPerGroundPerDay}
-                onChange={(e) => setRules({ ...rules, maxMatchesPerGroundPerDay: live ? e.target.value : Number(e.target.value) })}
-                required
-              />
-              <p className="text-[11px] text-slate-500 mt-1">
-                Preference only; ground allocations are not generated here.
-              </p>
-            </div>
-          </div>
-
-          <div className="pt-4 border-t border-slate-100">
-            <h3 className="text-sm font-bold text-slate-900 mb-3">
-              Scheduling Preferences
-            </h3>
-
-            <div className="space-y-3">
-              {live && <label className="flex items-start gap-3 p-3 rounded-lg border border-slate-200 bg-slate-50/60">
-                <input type="checkbox" checked={rules.travelConstraintEnabled}
-                  onChange={(e) => setRules({ ...rules, travelConstraintEnabled: e.target.checked })}
-                  className="mt-0.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500" />
-                <span className="text-xs font-bold text-slate-800">Enable Team Travel Checks</span>
-              </label>}
-              <label className="flex items-start gap-3 p-3 rounded-lg border border-slate-200 bg-slate-50/60 cursor-pointer hover:bg-slate-50 transition-colors">
-                <input
-                  type="checkbox"
-                  checked={rules.noBackToBackNightMorning}
-                  onChange={(e) => setRules({ ...rules, noBackToBackNightMorning: e.target.checked })}
-                  className="mt-0.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
-                />
-                <div>
-                  <span className="text-xs font-bold text-slate-800 block">
-                    Prevent Night-to-Morning Turnaround
-                  </span>
-                  <span className="text-[11px] text-slate-500">
-                    Record this preference for future schedule validation; it is not checked here.
-                  </span>
-                </div>
-              </label>
-
-              <label className="flex items-start gap-3 p-3 rounded-lg border border-slate-200 bg-slate-50/60 cursor-pointer hover:bg-slate-50 transition-colors">
-                <input
-                  type="checkbox"
-                  disabled={live}
-                  checked={rules.balancedHomeAway}
-                  onChange={(e) => setRules({ ...rules, balancedHomeAway: e.target.checked })}
-                  className="mt-0.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
-                />
-                <div>
-                  <span className="text-xs font-bold text-slate-800 block">
-                    Equitable Stadium & Pitch Track Allocation
-                  </span>
-                  <span className="text-[11px] text-slate-500">
-                    {live ? 'Venue balancing is a demo preference.'
-                      : 'This preference is not checked or applied to fixture allocation here.'}
-                  </span>
-                </div>
-              </label>
-
-              <label className="flex items-start gap-3 p-3 rounded-lg border border-slate-200 bg-slate-50/60 cursor-pointer hover:bg-slate-50 transition-colors">
-                <input
-                  type="checkbox"
-                  checked={rules.umpireClashPrevention}
-                  onChange={(e) => setRules({ ...rules, umpireClashPrevention: e.target.checked })}
-                  className="mt-0.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
-                />
-                <div>
-                  <span className="text-xs font-bold text-slate-800 block">
-                    {live ? 'Official Blackout Avoidance Preference' : 'BCCI Official Conflict of Interest Avoidance'}
-                  </span>
-                  <span className="text-[11px] text-slate-500">
-                    {live ? 'Saved as a preference. Explicit blackout windows always block assignments.'
-                      : 'This preference is not checked or applied to officials here.'}
-                  </span>
-                </div>
-              </label>
-            </div>
-          </div>
-
-          </fieldset>
-          {feedback}
-          <div className="pt-6 border-t border-slate-100 flex items-center justify-between">
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              icon={ArrowLeft}
-              onClick={onBack}
-            >
-              Back to Availability
-            </Button>
-
-            <Button
-              type="submit"
-              disabled={saving}
-              variant="primary"
-              size="md"
-              iconRight={CheckCircle2}
-              className="bg-emerald-700 hover:bg-emerald-800"
-            >
-              {saving ? 'Saving preferences...' : live ? 'Save & Proceed to Schedule Generation' : 'Save & generate sample fixtures'}
-            </Button>
-          </div>
-        </form>
-      </Card>
-    </motion.div>
+        <div className="form-footer">
+          <button className="btn btn-ghost" type="button" onClick={onBack}><ChevronLeft size={16} /> Availability</button>
+          <button className="btn btn-primary" type="submit" disabled={saving}>
+            {saving ? 'Saving…' : 'Save and go to schedule generation'}
+          </button>
+        </div>
+      </form>
+    </>
   )
 }

@@ -1,4 +1,5 @@
-import { demoMatches, demoStadiums, demoTeams } from './demoData'
+// Sample tournaments used to seed the demo workspace (see TournamentSetupContext.jsx).
+import { demoMatches, demoTeams } from './demoData'
 
 export const tournaments = [
   {
@@ -59,50 +60,3 @@ export const tournaments = [
     location: 'Hubli Cricket Stadium',
   },
 ]
-
-export const activeTournament = {
-  id: 'crick-tn-2026-01',
-  name: 'KLE Cricket Championship 2026',
-  edition: 'Season 12',
-  category: 'Inter-Collegiate T20',
-  dates: 'Nov 01 – Nov 18, 2026',
-  hostInstitution: 'KLE Technological University, Hubballi',
-  venuesCount: demoStadiums.length,
-}
-
-export const tournamentOptions = tournaments.map((tournament) => ({
-  id: tournament.id,
-  name: tournament.name,
-  badge: `${tournament.status === 'live' ? 'In progress' : tournament.status} · Cricket`,
-}))
-
-export const kpiMetrics = [
-  { id: 'kpi-tournaments', label: 'Active Tournaments', value: '1', helper: 'KLE Cricket Championship 2026' },
-  { id: 'kpi-teams', label: 'Registered Teams', value: String(demoTeams.length), helper: 'Four groups · two teams each' },
-  { id: 'kpi-matches', label: 'League Fixtures', value: String(demoTeams.length * (demoTeams.length - 1) / 2), helper: 'Single round robin' },
-  { id: 'kpi-scheduled', label: 'Sample Results', value: `${demoMatches.filter((match) => match.status === 'Completed').length}`, helper: 'Demo scores entered' },
-]
-
-export const upcomingFixtures = demoMatches.map((match) => ({
-  id: match.id,
-  matchNumber: `Match #${match.matchNumber}`,
-  teamA: match.teamA,
-  teamB: match.teamB,
-  date: new Date(`${match.date}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' }),
-  time: `${match.time} IST`,
-  stadium: match.stadium,
-  pitch: match.pitch,
-  officials: match.officials,
-  status: match.status,
-  statusVariant: match.status === 'Completed' ? 'success' : 'info',
-  scoreA: match.scoreA,
-  scoreB: match.scoreB,
-}))
-
-export const stadiumSummaries = demoStadiums.map((stadium) => ({
-  ...stadium,
-  statusVariant: stadium.availabilityStatus === 'maintenance' ? 'warning' : 'success',
-  nextAvailable: stadium.availabilityStatus === 'maintenance' ? 'After 7 Nov' : 'Available',
-}))
-
-export const stadiums = stadiumSummaries

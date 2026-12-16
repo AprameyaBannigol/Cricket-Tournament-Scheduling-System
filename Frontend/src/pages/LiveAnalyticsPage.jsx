@@ -1,78 +1,135 @@
 import { useCallback } from 'react'
-import { Activity, CalendarDays, MapPin, RefreshCw, Trophy, Users } from 'lucide-react'
+import { BarChart3, RefreshCw } from 'lucide-react'
 import { statisticsApi } from '../api/statistics'
+import { useApiResource } from '../api/useApiResource'
 import { LiveTournamentSelection } from '../components/LiveTournamentResources'
 import TournamentRequestStatus from '../components/TournamentRequestStatus'
-import { useApiResource } from '../api/useApiResource'
+import { EmptyState, PageHeader, Panel, ProgressBar, ScoreCell, Scoreboard } from '../components/ui'
 
 export default function LiveAnalyticsPage() {
-  return <LiveTournamentSelection>{({ activeTournament, selector }) =>
-    <TournamentAnalytics tournament={activeTournament} selector={selector} />
-  }</LiveTournamentSelection>
+  return (
+    <LiveTournamentSelection>
+      {({ activeTournament, selector }) => <TournamentAnalytics tournament={activeTournament} selector={selector} />}
+    </LiveTournamentSelection>
+  )
 }
 
 function TournamentAnalytics({ tournament, selector }) {
   const load = useCallback((signal) => statisticsApi.analytics(tournament.id, signal), [tournament.id])
   const request = useApiResource(load)
-  if (request.loading || request.error) return <div className="workspace-page">
-    <header className="page-intro"><h1>Analytics</h1>{selector}</header>
-    <TournamentRequestStatus {...request} subject="tournament analytics" />
-  </div>
 
-  const data = request.data
-  const distribution = [
-    ['Completed', data.resultDistribution.completed, 'bg-emerald-600'],
-    ['Tied', data.resultDistribution.tied, 'bg-blue-500'],
-    ['Abandoned', data.resultDistribution.abandoned, 'bg-amber-500'],
-    ['No result', data.resultDistribution.noResult, 'bg-slate-400'],
-  ]
-  const maxTeamWins = Math.max(1, ...data.teamPerformance.map((team) => team.wins))
-
-  return <div className="workspace-page">
-    <header className="page-intro">
-      <span className="eyebrow">{tournament.name} · LIVE DATA</span>
-      <h1>Analytics</h1>
-      <p>Tournament progress and team performance from saved fixtures and match results.</p>
-      {selector}
-      <div className="page-actions"><button className="button button-secondary" type="button" onClick={request.retry}><RefreshCw size={15} /> Refresh</button></div>
-    </header>
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-      <SummaryCard icon={Users} label="Teams" value={data.totalTeams} />
-      <SummaryCard icon={CalendarDays} label="Fixtures" value={data.totalFixtures} />
-      <SummaryCard icon={Activity} label="Completed" value={data.completedMatches} detail={`${data.pendingMatches} pending · ${data.noResultMatches} no result`} />
-      <SummaryCard icon={Trophy} label="Total runs" value={data.totalRuns} detail={`${data.totalWickets} wickets recorded`} />
-    </div>
-    <section className="content-panel">
-      <div className="panel-heading"><div><span className="panel-kicker">TOURNAMENT PROGRESS</span><h2>{Number(data.completionPercentage).toFixed(1)}% complete</h2></div></div>
-      <div className="h-3 w-full overflow-hidden rounded-full" style={{ backgroundColor: 'var(--app-border-soft)' }} role="progressbar" aria-valuenow={Number(data.completionPercentage)} aria-valuemin="0" aria-valuemax="100">
-        <div className="h-full rounded-full bg-emerald-600 transition-all" style={{ width: `${Math.max(0, Math.min(100, Number(data.completionPercentage)))}%` }} />
-      </div>
-      <p className="field-note">Completed, tied, abandoned and no-result fixtures count as finished.</p>
-    </section>
-    <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-      <section className="content-panel"><div className="panel-heading"><div><span className="panel-kicker">RESULTS</span><h2>Match result distribution</h2></div></div>
-        {data.totalFixtures === 0 ? <p className="empty-filter">No fixtures are available yet.</p> : <div className="space-y-4">{distribution.map(([label, count, color]) => <div key={label}>
-          <div className="mb-1 flex justify-between text-sm"><span>{label}</span><strong>{count}</strong></div>
-          <div className="h-2 overflow-hidden rounded-full" style={{ backgroundColor: 'var(--app-border-soft)' }}><div className={`h-full ${color}`} style={{ width: `${data.totalFixtures ? count / data.totalFixtures * 100 : 0}%` }} /></div>
-        </div>)}</div>}
-      </section>
-      <section className="content-panel"><div className="panel-heading"><div><span className="panel-kicker">TEAM PERFORMANCE</span><h2>Wins and losses</h2></div></div>
-        {data.teamPerformance.length === 0 ? <p className="empty-filter">No teams are registered for this tournament.</p> : <div className="space-y-4">{data.teamPerformance.map((team) => <div key={team.teamId}>
-          <div className="mb-1 flex justify-between gap-3 text-sm"><strong className="truncate">{team.team}</strong><span>{team.wins} W · {team.losses} L</span></div>
-          <div className="h-2 overflow-hidden rounded-full" style={{ backgroundColor: 'var(--app-border-soft)' }}><div className="h-full rounded-full bg-emerald-600" style={{ width: `${team.wins / maxTeamWins * 100}%` }} /></div>
-        </div>)}</div>}
-      </section>
-    </div>
-    <section className="content-panel"><div className="panel-heading"><div><span className="panel-kicker">VENUES</span><h2>Stadium usage</h2></div><MapPin size={18} /></div>
-      {data.stadiumUsage.length === 0 ? <p className="empty-filter">No scheduled fixtures have stadium assignments.</p> : <div className="table-scroll"><table className="dark-table data-table">
-        <thead><tr><th>Stadium</th><th>Fixtures</th></tr></thead><tbody>{data.stadiumUsage.map((venue) => <tr key={venue.stadiumId}><td><strong>{venue.stadium}</strong></td><td>{venue.fixtures}</td></tr>)}</tbody>
-      </table></div>}
-    </section>
-  </div>
+  return (
+    <>
+      <PageHeader
+        context={tournament.name}
+        title="Analytics"
+        description="Progress and team performance, from saved fixtures and results."
+        actions={(
+          <button className="btn btn-secondary" type="button" onClick={request.retry} disabled={request.loading}>
+            <RefreshCw size={15} aria-hidden="true" /> Refresh
+          </button>
+        )}
+      />
+      <div className="page-toolbar">{selector}</div>
+      {request.loading || request.error
+        ? <TournamentRequestStatus {...request} subject="analytics" />
+        : <AnalyticsReport data={request.data} />}
+    </>
+  )
 }
 
-function SummaryCard({ icon: Icon, label, value, detail }) {
-  return <section className="content-panel"><div className="mb-2 flex items-center gap-2 text-slate-500"><Icon size={16} /><span className="text-sm">{label}</span></div>
-    <strong className="text-2xl" style={{ color: 'var(--app-text)' }}>{value}</strong>{detail && <p className="field-note">{detail}</p>}
-  </section>
+function AnalyticsReport({ data }) {
+  // Any field the server leaves out is treated as zero or empty.
+  const distribution = data.resultDistribution ?? {}
+  const teams = data.teamPerformance ?? []
+  const grounds = data.stadiumUsage ?? []
+  const totalFixtures = data.totalFixtures ?? 0
+  const completion = Number(data.completionPercentage) || 0
+
+  const results = [
+    { label: 'Completed', count: distribution.completed ?? 0, color: 'var(--green)' },
+    { label: 'Tied', count: distribution.tied ?? 0, color: 'var(--info)' },
+    { label: 'Abandoned', count: distribution.abandoned ?? 0, color: 'var(--warning)' },
+    { label: 'No result', count: distribution.noResult ?? 0, color: 'var(--ink-faint)' },
+  ]
+  const finished = results.reduce((sum, item) => sum + item.count, 0)
+  const mostWins = Math.max(1, ...teams.map((team) => team.wins ?? 0))
+  const busiestGround = Math.max(1, ...grounds.map((ground) => ground.fixtures ?? 0))
+
+  return (
+    <>
+      <Scoreboard label="Tournament totals">
+        <ScoreCell value={data.totalTeams ?? 0} label="Teams" />
+        <ScoreCell value={totalFixtures} label="Fixtures" />
+        <ScoreCell value={data.completedMatches ?? 0} label="Completed" />
+        <ScoreCell value={data.pendingMatches ?? 0} label="Still to play" />
+        <ScoreCell value={data.totalRuns ?? 0} label="Runs" />
+        <ScoreCell value={data.totalWickets ?? 0} label="Wickets" />
+      </Scoreboard>
+
+      <Panel title="Progress" subtitle={`${completion.toFixed(1)}% of fixtures finished`}>
+        <ProgressBar value={completion} label="Fixtures finished" />
+        <p className="muted small mt">Completed, tied, abandoned and no-result matches all count as finished.</p>
+      </Panel>
+
+      <div className="grid-2">
+        <Panel title="How matches finished" subtitle={`${finished} of ${totalFixtures} fixtures`}>
+          {finished === 0 ? (
+            <EmptyState icon={BarChart3} title="No results yet">Results appear here once scores are entered.</EmptyState>
+          ) : (
+            <>
+              <div className="stacked-bar" role="img"
+                aria-label={results.map((item) => `${item.label}: ${item.count}`).join(', ')}>
+                {results.filter((item) => item.count > 0).map((item) => (
+                  <span key={item.label} style={{ width: `${(item.count / finished) * 100}%`, background: item.color }} />
+                ))}
+              </div>
+              <ul className="legend">
+                {results.map((item) => (
+                  <li key={item.label} className="legend-item">
+                    <span className="legend-swatch" style={{ background: item.color }} aria-hidden="true" />
+                    {item.label} <strong>{item.count}</strong>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </Panel>
+
+        <Panel title="Wins by team" subtitle="Losses shown beside each bar">
+          {teams.length === 0 ? (
+            <EmptyState icon={BarChart3} title="No teams yet">Register teams to see their record.</EmptyState>
+          ) : (
+            <div className="stack-sm">
+              {teams.map((team) => (
+                <div className="bar-row" key={team.teamId}>
+                  <span className="bar-label" title={team.team}>{team.team}</span>
+                  <div className="bar-track"><div className="bar-fill" style={{ width: `${((team.wins ?? 0) / mostWins) * 100}%` }} /></div>
+                  <span className="bar-value" aria-label={`${team.wins ?? 0} wins, ${team.losses ?? 0} losses`}>
+                    {team.wins ?? 0}–{team.losses ?? 0}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </Panel>
+      </div>
+
+      <Panel title="Fixtures per ground">
+        {grounds.length === 0 ? (
+          <EmptyState icon={BarChart3} title="No grounds used yet">Grounds appear once a schedule has been generated.</EmptyState>
+        ) : (
+          <div className="stack-sm">
+            {grounds.map((ground) => (
+              <div className="bar-row" key={ground.stadiumId}>
+                <span className="bar-label" title={ground.stadium}>{ground.stadium}</span>
+                <div className="bar-track"><div className="bar-fill" style={{ width: `${((ground.fixtures ?? 0) / busiestGround) * 100}%` }} /></div>
+                <span className="bar-value">{ground.fixtures ?? 0}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </Panel>
+    </>
+  )
 }

@@ -4,8 +4,12 @@ import { stadiumApi } from '../../api/tournamentResources'
 import LiveTournamentResources from '../../components/LiveTournamentResources'
 import { useResourceEditor } from '../../components/useResourceEditor'
 import { useTournamentSetup } from '../../context/TournamentSetupContext'
+import { Badge, EmptyState, Field, Modal, Notice, PageHeader, Panel, StatusBadge } from '../../components/ui'
 
-const blankGround = { name: '', shortName: '', type: 'Natural Turf', capacity: '5000', pitches: 1, curator: '', floodlights: true, availabilityStatus: 'available', availability: '09:00–18:00', blackoutDates: '', latitude: '', longitude: '' }
+const blankGround = {
+  name: '', shortName: '', type: 'Natural Turf', capacity: '5000', pitches: 1, curator: '',
+  floodlights: true, availabilityStatus: 'available', availability: '09:00–18:00', blackoutDates: '',
+}
 
 export default function StadiumRegistrationPage() {
   return <LiveTournamentResources api={stadiumApi} subject="stadiums" View={StadiumsView} />
@@ -13,6 +17,7 @@ export default function StadiumRegistrationPage() {
 
 export function DemoStadiumRegistrationPage() {
   const { activeTournament, stadiums, addStadium, updateStadium, removeStadium, updateStepStatus } = useTournamentSetup()
+
   function save(form, editingId) {
     const ground = { ...form, capacity: Number(form.capacity).toLocaleString('en-US'), pitches: Number(form.pitches) }
     if (editingId) updateStadium(editingId, ground)
@@ -20,63 +25,157 @@ export function DemoStadiumRegistrationPage() {
     updateStepStatus('stadiums', 'Completed')
   }
 
-  return <StadiumsView activeTournament={activeTournament} records={stadiums} save={save}
-    removeStadium={removeStadium} onNext={() => updateStepStatus('stadiums', 'Completed')} />
+  return <StadiumsView demo activeTournament={activeTournament} records={stadiums} save={save} removeStadium={removeStadium} />
 }
 
-function StadiumsView({ activeTournament, selector, records: stadiums, save, removeStadium, onNext }) {
-  const demo = Boolean(removeStadium)
-  const { form, setForm, editingId, saving, error, success, open, submit, close } = useResourceEditor(blankGround, save, 'Ground')
-  const officialsPath = demo ? '/officials' : `/officials?tournament=${activeTournament.id}`
-  const currentStatus = stadiums.find(({ id }) => id === editingId)?.availabilityStatus
+function statusText(status) {
+  if (status === 'available') return 'Available'
+  if (status === 'maintenance') return 'Maintenance'
+  return status || ''
+}
+
+function StadiumsView({ demo = false, activeTournament, selector, records: stadiums, save, removeStadium }) {
+  const editor = useResourceEditor(blankGround, save, 'Ground')
+  const { form, setForm } = editor
+  const nextStepPath = demo ? '/officials' : `/officials?tournament=${activeTournament.id}`
+  const editingStatus = stadiums.find(({ id }) => id === editor.editingId)?.availabilityStatus
+
+  function openEditor(stadium) {
+    // Demo capacities are stored as "8,000", so strip the commas for the number input.
+    editor.open(demo ? { ...blankGround, ...stadium, capacity: String(stadium.capacity).replace(/,/g, '') } : stadium)
+  }
+
+  function confirmRemove(stadium) {
+    if (window.confirm(`Remove ${stadium.name}?`)) removeStadium(stadium.id)
+  }
 
   return (
-    <div className="workspace-page data-management-page">
-      <header className="page-intro">
-        <span className="eyebrow">{activeTournament?.name || 'CRICKET TOURNAMENT'}{demo && ' · DEMO DATA'}</span>
-        <h1>Stadiums and grounds</h1>
-        <p>Manage cricket venues, pitch details and availability windows.</p>
-        {selector}
-        <div className="page-actions">
-          <button className="button button-primary" type="button" disabled={saving} onClick={() => open()}><Plus size={16} /> Register ground</button>
-          <Link className="button button-secondary" to={officialsPath}>Officials <ArrowRight size={16} /></Link>
-        </div>
-      </header>
-      <div className="demo-notice">{demo
-        ? 'Availability and blackout dates are stored in demo state.'
-        : 'Live registration saves ground details and status. Set windows and blackout dates in Availability Configuration.'}</div>
-      {success && <p className="form-message" role="status">{success}</p>}
-      {form && (
-        <form className="content-panel editor-panel" onSubmit={submit}>
-          <div className="panel-heading"><div><span className="panel-kicker">{editingId ? 'EDIT VENUE' : 'NEW VENUE'}</span><h2>{editingId ? 'Edit stadium' : 'Register a cricket ground'}</h2></div><button type="button" className="button button-quiet" disabled={saving} onClick={close}>Cancel</button></div>
-          <fieldset className="form-grid" disabled={saving}>
-            <label>Ground name<input required maxLength={255} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label>
-            <label>Short name<input value={form.shortName ?? ''} onChange={(event) => setForm({ ...form, shortName: event.target.value })} /></label>
-            <label>Pitch type<input value={form.type ?? ''} onChange={(event) => setForm({ ...form, type: event.target.value })} /></label>
-            <label>Capacity<input type="number" min="0" max={2147483647} required={demo} value={form.capacity ?? ''} onChange={(event) => setForm({ ...form, capacity: event.target.value })} /></label>
-            <label>Number of pitches<input type="number" min="1" max={2147483647} value={form.pitches ?? ''} onChange={(event) => setForm({ ...form, pitches: event.target.value })} /></label>
-            <label>Availability window<input disabled={!demo} value={demo ? form.availability : ''} onChange={(event) => setForm({ ...form, availability: event.target.value })} placeholder={demo ? "09:00–18:00" : "Set in Availability Configuration"} /></label>
-            <label>Blackout dates<input disabled={!demo} value={demo ? form.blackoutDates : ''} onChange={(event) => setForm({ ...form, blackoutDates: event.target.value })} placeholder={demo ? "Comma-separated dates" : "Set in Availability Configuration"} /></label>
-            <label>Ground status<select value={form.availabilityStatus ?? ''} onChange={(event) => setForm({ ...form, availabilityStatus: event.target.value })}>{!demo && <option value="">Not set</option>}{!demo && currentStatus && !['available', 'maintenance'].includes(currentStatus) && <option>{currentStatus}</option>}<option value="available">Available</option><option value="maintenance">Maintenance</option></select></label>
-            <label>Latitude<input type="number" step="any" min="-90" max="90" inputMode="decimal" placeholder="e.g. 15.8497" value={form.latitude ?? ''} onChange={(event) => setForm({ ...form, latitude: event.target.value })} /></label>
-            <label>Longitude<input type="number" step="any" min="-180" max="180" inputMode="decimal" placeholder="e.g. 74.4977" value={form.longitude ?? ''} onChange={(event) => setForm({ ...form, longitude: event.target.value })} /></label>
-            <p className="form-wide form-hint">Latitude and longitude are optional. Add both to show weather forecasts for this ground.</p>
-            <label className="checkbox-field"><input type="checkbox" checked={Boolean(form.floodlights)} onChange={(event) => setForm({ ...form, floodlights: event.target.checked })} /> Floodlights available</label>
-          </fieldset>
-          {error && <p className="form-message" role="alert">{error}</p>}
-          <div className="form-actions"><button className="button button-primary" type="submit" disabled={saving}>{saving ? 'Saving…' : editingId ? 'Save ground changes' : 'Add ground'}</button></div>
-        </form>
-      )}
-      <section className="content-panel data-table-panel">
-        <div className="panel-heading"><div><span className="panel-kicker">REGISTERED VENUES</span><h2>Grounds and pitch availability</h2></div><span className="panel-tag">{stadiums.length} venues</span></div>
-        <div className="table-scroll"><table className="dark-table data-table"><thead><tr><th>Ground</th><th>Pitch</th><th>Capacity</th><th>Pitches</th><th>Availability</th><th>Blackouts</th><th>Status</th><th>Actions</th></tr></thead>
-          <tbody>{stadiums.map((stadium) => <tr key={stadium.id}><td><strong className="table-name"><MapPin size={14} />{stadium.name}</strong></td><td>{stadium.type}</td><td>{stadium.capacity?.toLocaleString('en-US') ?? '—'}</td><td>{stadium.pitches}</td><td>{demo ? stadium.availability || 'Not set' : '—'}</td><td>{demo ? stadium.blackoutDates || 'None' : '—'}</td><td><span className={`tournament-status ${stadium.availabilityStatus === 'available' ? 'status-live' : 'status-completed'}`}>{stadium.availabilityStatus === 'available' ? 'Available' : stadium.availabilityStatus === 'maintenance' ? 'Maintenance' : stadium.availabilityStatus || '—'}</span></td><td><span className="row-actions"><button type="button" aria-label={`Edit ${stadium.name}`} disabled={saving} onClick={() => open(demo
-            ? { ...blankGround, ...stadium, capacity: String(stadium.capacity).replace(/,/g, '') }
-            : stadium)}><Pencil size={15} /></button>{demo && <button type="button" aria-label={`Remove ${stadium.name}`} onClick={() => removeStadium(stadium.id)}><Trash2 size={15} /></button>}</span></td></tr>)}</tbody>
-        </table></div>
-        {!stadiums.length && <p className="empty-filter">No grounds registered yet.</p>}
-      </section>
-      <div className="workflow-next"><span>Next: register match officials.</span><Link className="button button-primary" to={officialsPath} onClick={onNext}>Continue to officials <ArrowRight size={16} /></Link></div>
-    </div>
+    <>
+      <PageHeader
+        context={activeTournament?.name}
+        title="Stadiums"
+        description="Grounds available for this tournament, with pitch and floodlight details."
+        actions={<button className="btn btn-primary" type="button" onClick={() => editor.open()}><Plus size={16} /> Register ground</button>}
+      />
+
+      <div className="stack">
+        {selector && <div className="page-toolbar">{selector}</div>}
+        {editor.success && <Notice tone="success">{editor.success}</Notice>}
+
+        <Panel flush>
+          {stadiums.length === 0 ? (
+            <EmptyState icon={MapPin} title="No grounds registered"
+              actions={<button className="btn btn-primary" type="button" onClick={() => editor.open()}>Register the first ground</button>}>
+              At least two available grounds are needed to generate a schedule.
+            </EmptyState>
+          ) : (
+            <div className="table-wrap">
+              <table className="table table-stack">
+                <thead>
+                  <tr>
+                    <th>Ground</th><th>Surface</th><th className="num">Capacity</th><th className="num">Pitches</th>
+                    {demo && <th>Hours</th>}{demo && <th>Blackout dates</th>}
+                    <th>Status</th><th><span className="sr-only">Actions</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {stadiums.map((stadium) => (
+                    <tr key={stadium.id}>
+                      <td>
+                        <span className="cell-main">{stadium.name}</span>
+                        <span className="cell-sub">
+                          {stadium.floodlights ? 'Floodlit' : 'Day matches only'}{stadium.curator ? `, curator ${stadium.curator}` : ''}
+                        </span>
+                      </td>
+                      <td data-label="Surface">{stadium.type || '—'}</td>
+                      <td data-label="Capacity" className="num">{stadium.capacity?.toLocaleString('en-US') ?? '—'}</td>
+                      <td data-label="Pitches" className="num">{stadium.pitches ?? '—'}</td>
+                      {demo && <td data-label="Hours" className="num">{stadium.availability || 'Not set'}</td>}
+                      {demo && <td data-label="Blackout dates">{stadium.blackoutDates || <span className="muted">None</span>}</td>}
+                      <td data-label="Status">{stadium.availabilityStatus ? <StatusBadge status={statusText(stadium.availabilityStatus)} /> : <Badge>Not set</Badge>}</td>
+                      <td className="actions">
+                        <button className="icon-btn" type="button" aria-label={`Edit ${stadium.name}`} onClick={() => openEditor(stadium)}><Pencil size={16} /></button>
+                        {removeStadium && (
+                          <button className="icon-btn danger" type="button" aria-label={`Remove ${stadium.name}`} onClick={() => confirmRemove(stadium)}><Trash2 size={16} /></button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <div className="panel-footer">
+            <span className="muted small">
+              {demo ? 'Next step: register match officials.' : 'Playing windows and blackout dates are set under Availability.'}
+            </span>
+            <Link className="btn btn-primary btn-sm" to={nextStepPath}>Officials <ArrowRight size={15} /></Link>
+          </div>
+        </Panel>
+
+        {demo && <Notice tone="demo">Grounds are shared by every demo tournament and saved in this browser.</Notice>}
+      </div>
+
+      <Modal open={Boolean(form)} busy={editor.saving} onClose={editor.close}
+        title={editor.editingId ? 'Edit ground' : 'Register a ground'}
+        footer={<>
+          <button className="btn btn-ghost" type="button" disabled={editor.saving} onClick={editor.close}>Cancel</button>
+          <button className="btn btn-primary" type="submit" form="stadium-form" disabled={editor.saving}>
+            {editor.saving ? 'Saving…' : editor.editingId ? 'Save changes' : 'Register ground'}
+          </button>
+        </>}>
+        {form && (
+          <form id="stadium-form" onSubmit={editor.submit}>
+            <fieldset className="form-grid" disabled={editor.saving}>
+              <Field label="Ground name">
+                <input required autoFocus maxLength={255} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} />
+              </Field>
+              <Field label="Short name">
+                <input value={form.shortName ?? ''} onChange={(event) => setForm({ ...form, shortName: event.target.value })} />
+              </Field>
+              <Field label="Surface" hint="e.g. Natural turf, matting">
+                <input value={form.type ?? ''} onChange={(event) => setForm({ ...form, type: event.target.value })} />
+              </Field>
+              <Field label="Curator">
+                <input value={form.curator ?? ''} onChange={(event) => setForm({ ...form, curator: event.target.value })} />
+              </Field>
+              <Field label="Capacity">
+                <input type="number" min="0" max={2147483647} required={demo} value={form.capacity ?? ''}
+                  onChange={(event) => setForm({ ...form, capacity: event.target.value })} />
+              </Field>
+              <Field label="Number of pitches">
+                <input type="number" min="1" max={2147483647} value={form.pitches ?? ''}
+                  onChange={(event) => setForm({ ...form, pitches: event.target.value })} />
+              </Field>
+              <Field label="Status">
+                <select value={form.availabilityStatus ?? ''} onChange={(event) => setForm({ ...form, availabilityStatus: event.target.value })}>
+                  {!demo && <option value="">Not set</option>}
+                  {!demo && editingStatus && !['available', 'maintenance'].includes(editingStatus) && <option>{editingStatus}</option>}
+                  <option value="available">Available</option>
+                  <option value="maintenance">Under maintenance</option>
+                </select>
+              </Field>
+              <div className="field field-end">
+                <label className="checkbox-inline">
+                  <input type="checkbox" checked={Boolean(form.floodlights)} onChange={(event) => setForm({ ...form, floodlights: event.target.checked })} />
+                  Has floodlights (night matches allowed)
+                </label>
+              </div>
+              {demo && (
+                <>
+                  <Field label="Playing hours" hint="e.g. 09:00–18:00">
+                    <input value={form.availability ?? ''} onChange={(event) => setForm({ ...form, availability: event.target.value })} />
+                  </Field>
+                  <Field label="Blackout dates" hint="Comma-separated, e.g. 2026-11-07">
+                    <input value={form.blackoutDates ?? ''} onChange={(event) => setForm({ ...form, blackoutDates: event.target.value })} />
+                  </Field>
+                </>
+              )}
+            </fieldset>
+            {editor.error && <div className="mt"><Notice tone="error">{editor.error}</Notice></div>}
+          </form>
+        )}
+      </Modal>
+    </>
   )
 }

@@ -1,366 +1,206 @@
-/**
- * ══════════════════════════════════════════════════════════════
- *  TOURNAMENT HUB — UI Component Library (Light Theme)
- * ══════════════════════════════════════════════════════════════
- *  Clean, restrained, enterprise components for cricket management.
- */
+// Small shared components used across pages.
+// Styling lives in index.css; these components only add the right class names and markup.
 
-import { forwardRef, useId } from 'react'
-import { clsx } from 'clsx'
+import { useEffect, useId } from 'react'
+import { AnimatePresence, motion } from 'framer-motion'
+import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react'
 
-/* ─── Card ─────────────────────────────────────────────────── */
-export function Card({
-  children,
-  className,
-  variant = 'default',
-  hover = true,
-  ...props
-}) {
-  const variants = {
-    default: 'bg-white border border-slate-200/90 rounded-xl shadow-xs',
-    subtle: 'bg-slate-50/70 border border-slate-200/80 rounded-xl',
-    raised: 'bg-white border border-slate-200 rounded-xl shadow-sm',
-    accent: 'bg-white border border-emerald-200/90 rounded-xl shadow-xs',
-    highlight: 'bg-white border border-slate-200 rounded-xl shadow-xs',
-    live: 'bg-white border border-emerald-300 rounded-xl shadow-xs',
-  }
-
+// The cricket ball logo used in the sidebar, header and favicon.
+export function BallMark({ size = 26 }) {
   return (
-    <div
-      className={clsx(
-        variants[variant] || variants.default,
-        hover && 'transition-all duration-150 hover:border-slate-300',
-        className
-      )}
-      {...props}
-    >
-      {children}
-    </div>
+    <svg className="brand-ball" width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
+      <circle cx="16" cy="16" r="14" fill="var(--ball)" />
+      <path d="M9 5.5c4 5.5 4 15.5 0 21M23 5.5c-4 5.5-4 15.5 0 21" fill="none"
+        stroke="#f3eee6" strokeWidth="1.6" strokeDasharray="2 1.6" />
+    </svg>
   )
 }
 
-/* ─── Badge ────────────────────────────────────────────────── */
-const badgeStyles = {
-  success: 'bg-emerald-50 text-emerald-700 border border-emerald-200/80',
-  victory: 'bg-emerald-50 text-emerald-700 border border-emerald-200/80',
-  completed: 'bg-emerald-50 text-emerald-700 border border-emerald-200/80',
-  warning: 'bg-amber-50 text-amber-800 border border-amber-200/80',
-  live:    'bg-amber-50 text-amber-800 border border-amber-200/80',
-  error:   'bg-red-50 text-red-700 border border-red-200/80',
-  defeat:  'bg-red-50 text-red-700 border border-red-200/80',
-  info:    'bg-blue-50 text-blue-700 border border-blue-200/80',
-  pending: 'bg-blue-50 text-blue-700 border border-blue-200/80',
-  purple:  'bg-purple-50 text-purple-700 border border-purple-200/80',
-  neutral: 'bg-slate-100 text-slate-700 border border-slate-200/90',
-  dark:    'bg-slate-900 text-white border border-slate-800',
-  arena:   'bg-emerald-50 text-emerald-700 border border-emerald-200/80',
-  torch:   'bg-amber-50 text-amber-800 border border-amber-200/80',
-  cricket: 'bg-emerald-600 text-white font-medium',
-}
-
-export function Badge({
-  children,
-  variant = 'neutral',
-  dot = false,
-  size = 'md',
-  className,
-  ...props
-}) {
-  const sizeClasses = {
-    sm: 'text-[11px] px-2 py-0.5',
-    md: 'text-xs px-2.5 py-0.5',
-    lg: 'text-xs px-3 py-1 font-semibold',
-  }
-
-  const dotColors = {
-    success: 'bg-emerald-500',
-    victory: 'bg-emerald-500',
-    completed: 'bg-emerald-500',
-    warning: 'bg-amber-500',
-    live:    'bg-amber-500',
-    error:   'bg-red-500',
-    defeat:  'bg-red-500',
-    info:    'bg-blue-500',
-    pending: 'bg-blue-500',
-    purple:  'bg-purple-500',
-    neutral: 'bg-slate-400',
-    dark:    'bg-emerald-400',
-    arena:   'bg-emerald-500',
-    torch:   'bg-amber-500',
-    cricket: 'bg-white',
-  }
-
+// Title area at the top of every page. `context` is a short line above the title,
+// usually the tournament name.
+export function PageHeader({ context, title, description, actions }) {
   return (
-    <span
-      className={clsx(
-        'inline-flex items-center gap-1.5 rounded-full font-medium leading-none tracking-normal select-none',
-        badgeStyles[variant] || badgeStyles.neutral,
-        sizeClasses[size],
-        className
-      )}
-      {...props}
-    >
-      {dot && (
-        <span
-          className={clsx(
-            'w-1.5 h-1.5 rounded-full shrink-0',
-            dotColors[variant] || 'bg-slate-400'
-          )}
-        />
-      )}
-      {children}
-    </span>
+    <header className="page-header">
+      <div className="page-header-text">
+        {context && <p className="page-context">{context}</p>}
+        <h1 className="page-title">{title}</h1>
+        {description && <p className="page-description">{description}</p>}
+      </div>
+      {actions && <div className="page-actions">{actions}</div>}
+    </header>
   )
 }
 
-/* ─── Button ───────────────────────────────────────────────── */
-export const Button = forwardRef(function Button(
-  {
-    children,
-    variant = 'primary',
-    size = 'md',
-    icon: Icon,
-    iconRight: IconRight,
-    className,
-    disabled = false,
-    ...props
-  },
-  ref
-) {
-  const variants = {
-    primary:
-      'bg-emerald-700 hover:bg-emerald-800 text-white shadow-xs font-semibold focus:ring-2 focus:ring-emerald-600/30',
-    secondary:
-      'bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-900 border border-slate-200 font-medium shadow-xs focus:ring-2 focus:ring-slate-300',
-    outline:
-      'bg-transparent hover:bg-emerald-50/70 text-emerald-800 border border-emerald-300 font-semibold focus:ring-2 focus:ring-emerald-600/20',
-    ghost:
-      'bg-transparent hover:bg-slate-100 text-slate-600 hover:text-slate-900 font-medium',
-    danger:
-      'bg-red-600 hover:bg-red-700 text-white shadow-xs font-semibold focus:ring-2 focus:ring-red-600/30',
-    soft:
-      'bg-slate-100 hover:bg-slate-200/80 text-slate-800 font-medium',
-  }
-
-  const sizes = {
-    xs: 'text-xs px-2.5 py-1 rounded-md gap-1.5',
-    sm: 'text-xs px-3 py-1.5 rounded-lg gap-1.5',
-    md: 'text-sm px-3.5 py-2 rounded-lg gap-2',
-    lg: 'text-base px-5 py-2.5 rounded-xl gap-2.5',
-  }
-
-  const iconSizes = {
-    xs: 12,
-    sm: 14,
-    md: 16,
-    lg: 18,
-  }
-
+// A white section box with an optional heading row.
+export function Panel({ title, subtitle, actions, footer, flush = false, className = '', children }) {
   return (
-    <button
-      ref={ref}
-      disabled={disabled}
-      className={clsx(
-        'inline-flex items-center justify-center transition-all duration-150 cursor-pointer select-none active:scale-[0.99] disabled:opacity-50 disabled:pointer-events-none disabled:cursor-not-allowed',
-        variants[variant],
-        sizes[size],
-        className
-      )}
-      {...props}
-    >
-      {Icon && <Icon size={iconSizes[size]} className="shrink-0" />}
-      {children}
-      {IconRight && <IconRight size={iconSizes[size]} className="shrink-0" />}
-    </button>
-  )
-})
-
-/* ─── Simplified & Clean KPI Stat Card ─────────────────────── */
-export function StatCard({
-  icon: Icon,
-  label,
-  value,
-  helper,
-  className,
-}) {
-  return (
-    <div
-      className={clsx(
-        'bg-white border border-slate-200/90 rounded-xl p-4.5 shadow-xs flex flex-col justify-between transition-all duration-150 hover:border-slate-300',
-        className
-      )}
-    >
-      <div className="flex items-center justify-between gap-2 mb-2">
-        <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">{label}</span>
-        {Icon && (
-          <div className="w-8 h-8 rounded-lg bg-slate-50 border border-slate-200/70 text-slate-700 flex items-center justify-center shrink-0">
-            <Icon size={16} />
+    <section className={`panel ${className}`}>
+      {(title || actions) && (
+        <div className="panel-header">
+          <div>
+            {title && <h2 className="panel-title">{title}</h2>}
+            {subtitle && <p className="panel-subtitle">{subtitle}</p>}
           </div>
-        )}
-      </div>
-
-      <div className="mt-1">
-        <p className="font-score text-2xl font-bold text-slate-900 tracking-tight leading-none">{value}</p>
-        {helper && (
-          <p className="text-xs text-slate-500 mt-2 font-medium truncate">{helper}</p>
-        )}
-      </div>
-    </div>
-  )
-}
-
-/* ─── Section Header ───────────────────────────────────────── */
-export function SectionHeader({
-  title,
-  subtitle,
-  tag,
-  action,
-  className,
-}) {
-  return (
-    <div className={clsx('flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3.5', className)}>
-      <div>
-        <div className="flex items-center gap-2">
-          <h2 className="text-base font-bold text-slate-900 tracking-tight">{title}</h2>
-          {tag && (
-            <Badge variant="neutral" size="sm">
-              {tag}
-            </Badge>
-          )}
+          {actions && <div className="row">{actions}</div>}
         </div>
-        {subtitle && <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p>}
-      </div>
-      {action && <div className="shrink-0">{action}</div>}
-    </div>
-  )
-}
-
-/* ─── Avatar ───────────────────────────────────────────────── */
-export function Avatar({ name, initials, size = 'md', className, color = 'bg-slate-700' }) {
-  const sizes = {
-    xs: 'w-6 h-6 text-[10px]',
-    sm: 'w-8 h-8 text-xs font-semibold',
-    md: 'w-9 h-9 text-xs font-bold',
-    lg: 'w-11 h-11 text-sm font-bold',
-    xl: 'w-14 h-14 text-base font-bold',
-  }
-
-  const computedInitials =
-    initials ||
-    name
-      ?.split(' ')
-      .map(n => n[0])
-      .join('')
-      .toUpperCase()
-      .slice(0, 2) ||
-    'TH'
-
-  return (
-    <div
-      className={clsx(
-        sizes[size],
-        color,
-        'rounded-lg flex items-center justify-center font-sans text-white shrink-0 shadow-xs ring-1 ring-black/5 select-none',
-        className
       )}
-      title={name}
-    >
-      {computedInitials}
+      <div className={flush ? 'panel-body-flush' : 'panel-body'}>{children}</div>
+      {footer && <div className="panel-footer">{footer}</div>}
+    </section>
+  )
+}
+
+// tone: 'success' | 'warning' | 'danger' | 'info' | 'live' | 'neutral'
+export function Badge({ tone = 'neutral', children }) {
+  return <span className={`badge badge-${tone}`}>{children}</span>
+}
+
+// Picks a badge colour from common status words used by the backend and the demo.
+export function StatusBadge({ status }) {
+  if (!status) return null
+  const text = String(status).toLowerCase()
+  let tone = 'neutral'
+  if (['live', 'in progress', 'in_progress'].includes(text)) tone = 'live'
+  else if (['completed', 'available', 'active', 'verified', 'ready'].includes(text)) tone = 'success'
+  else if (['upcoming', 'scheduled', 'registered'].includes(text)) tone = 'info'
+  else if (['maintenance', 'not ready', 'pending', 'tied'].includes(text)) tone = 'warning'
+  else if (['abandoned', 'unavailable', 'inactive', 'disabled'].includes(text)) tone = 'danger'
+
+  const label = text === 'live' || text === 'in_progress' ? 'In progress' : text.replaceAll('_', ' ')
+  return <Badge tone={tone}>{label.charAt(0).toUpperCase() + label.slice(1)}</Badge>
+}
+
+// A coloured message box. tone: 'info' | 'success' | 'error' | 'warning' | 'demo'
+export function Notice({ tone = 'info', children }) {
+  const icons = { success: CheckCircle2, error: AlertCircle, warning: AlertCircle }
+  const Icon = icons[tone] || Info
+  return (
+    <div className={`notice notice-${tone}`} role={tone === 'error' ? 'alert' : 'status'}>
+      <Icon size={17} aria-hidden="true" />
+      <div>{children}</div>
     </div>
   )
 }
 
-/* ─── Progress Bar ─────────────────────────────────────────── */
-export function ProgressBar({
-  value,
-  max = 100,
-  color = 'emerald',
-  height = 'h-2',
-  className,
-}) {
-  const percentage = Math.min(100, Math.max(0, (value / max) * 100))
-  const colorMap = {
-    emerald: 'bg-emerald-600',
-    arena:   'bg-emerald-600',
-    indigo:  'bg-indigo-600',
-    blue:    'bg-blue-600',
-    pending: 'bg-blue-600',
-    amber:   'bg-amber-500',
-    torch:   'bg-amber-500',
-    red:     'bg-red-500',
-    defeat:  'bg-red-500',
-    slate:   'bg-slate-700',
-  }
-
+// Wraps a form control with its label and an optional hint or error.
+// The <label> element contains the input, so clicking the label focuses it.
+export function Field({ label, hint, error, className = '', children }) {
   return (
-    <div className={clsx('w-full bg-slate-100 rounded-full overflow-hidden', height, className)}>
-      <div
-        className={clsx('h-full rounded-full transition-all duration-300', colorMap[color] || 'bg-emerald-600')}
-        style={{ width: `${percentage}%` }}
-      />
-    </div>
-  )
-}
-
-/* ─── Input Field ──────────────────────────────────────────── */
-export const Input = forwardRef(function Input(
-  { label, error, className, id, ...props },
-  ref
-) {
-  const generatedId = useId()
-  const inputId = id || generatedId
-  return (
-    <div className="space-y-1">
-      {label && (
-        <label htmlFor={inputId} className="block text-xs font-semibold text-slate-700">
-          {label}
-        </label>
-      )}
-      <input
-        ref={ref}
-        id={inputId}
-        className={clsx(
-          'w-full px-3 py-2 bg-white border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 rounded-lg focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/10 transition-all shadow-xs',
-          error && 'border-red-500 focus:border-red-500 focus:ring-red-500/10',
-          className
-        )}
-        {...props}
-      />
-      {error && <p className="text-[11px] text-red-600">{error}</p>}
-    </div>
-  )
-})
-
-/* ─── Tooltip ──────────────────────────────────────────────── */
-export function Tooltip({ children, text }) {
-  return (
-    <div className="relative group">
+    <label className={`field ${className}`}>
+      <span className="field-label">{label}</span>
       {children}
-      <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2.5 py-1 bg-slate-850 text-white text-[11px] font-medium rounded-md opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap z-50 shadow-md">
-        {text}
-        <div className="absolute top-full left-1/2 -translate-x-1/2 border-4 border-transparent border-t-slate-850" />
-      </div>
+      {hint && !error && <span className="field-hint">{hint}</span>}
+      {error && <span className="field-error">{error}</span>}
+    </label>
+  )
+}
+
+// The dark green scoreboard strip. Put <ScoreCell> items inside it.
+export function Scoreboard({ label, children }) {
+  return <div className="scoreboard" role="group" aria-label={label}>{children}</div>
+}
+
+export function ScoreCell({ value, label }) {
+  const isText = typeof value === 'string' && !/^[\d.,+\-–·\s%]+$/.test(value)
+  return (
+    <div className="scoreboard-cell">
+      <span className={`scoreboard-value ${isText ? 'is-text' : ''}`} title={String(value)}>{value}</span>
+      <span className="scoreboard-label">{label}</span>
     </div>
   )
 }
 
-/* ─── Divider ──────────────────────────────────────────────── */
-export function Divider({ className }) {
-  return <hr className={clsx('border-0 border-t border-slate-200/80 my-4', className)} />
+export function ProgressBar({ value, label }) {
+  const percent = Math.max(0, Math.min(100, Number(value) || 0))
+  return (
+    <div className="progress" role="progressbar" aria-label={label}
+      aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(percent)}>
+      <div className="progress-bar" style={{ width: `${percent}%` }} />
+    </div>
+  )
 }
 
-/* ─── Empty State ──────────────────────────────────────────── */
-export function EmptyState({ icon: Icon, title, description, action }) {
+// A row of buttons where exactly one is selected (used for filters and view switches).
+// options is a list of { value, label }.
+export function Segmented({ label, options, value, onChange }) {
   return (
-    <div className="flex flex-col items-center justify-center py-10 px-4 text-center bg-white border border-slate-200/80 rounded-xl">
-      {Icon && (
-        <div className="w-10 h-10 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-center mb-3 text-slate-500">
-          <Icon size={20} />
-        </div>
-      )}
-      <h3 className="text-sm font-semibold text-slate-800 mb-1">{title}</h3>
-      <p className="text-xs text-slate-500 max-w-sm mb-3.5 leading-relaxed">{description}</p>
-      {action}
+    <div className="segmented" role="group" aria-label={label}>
+      {options.map((option) => (
+        <button key={option.value} type="button"
+          className={option.value === value ? 'active' : ''}
+          aria-pressed={option.value === value}
+          onClick={() => onChange(option.value)}>
+          {option.label}
+        </button>
+      ))}
     </div>
+  )
+}
+
+export function EmptyState({ icon: Icon, title, children, actions }) {
+  return (
+    <div className="empty-state">
+      {Icon && <Icon size={28} aria-hidden="true" />}
+      <h3>{title}</h3>
+      {children && <p>{children}</p>}
+      {actions && <div className="page-actions">{actions}</div>}
+    </div>
+  )
+}
+
+export function LoadingState({ message = 'Loading…' }) {
+  return (
+    <div className="loading-state" role="status">
+      <span className="spinner" aria-hidden="true" />
+      {message}
+    </div>
+  )
+}
+
+// A dialog that fades in and slides up. Closes on Escape, on the X button,
+// or by clicking the dark backdrop. Set `busy` while saving so it cannot be closed mid-request.
+export function Modal({ open, title, description, onClose, busy = false, footer, children }) {
+  const titleId = useId()
+
+  useEffect(() => {
+    if (!open) return
+    function handleKey(event) {
+      if (event.key === 'Escape' && !busy) onClose()
+    }
+    document.addEventListener('keydown', handleKey)
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.removeEventListener('keydown', handleKey)
+      document.body.style.overflow = ''
+    }
+  }, [open, busy, onClose])
+
+  return (
+    <AnimatePresence>
+      {open && (
+        <motion.div className="modal-backdrop"
+          initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+          transition={{ duration: 0.18 }}
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !busy) onClose()
+          }}>
+          <motion.div className="modal" role="dialog" aria-modal="true" aria-labelledby={titleId}
+            initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 16 }}
+            transition={{ duration: 0.22, ease: 'easeOut' }}>
+            <div className="modal-header">
+              <div>
+                <h2 id={titleId}>{title}</h2>
+                {description && <p>{description}</p>}
+              </div>
+              <button className="icon-btn" type="button" aria-label="Close" disabled={busy} onClick={onClose}>
+                <X size={18} />
+              </button>
+            </div>
+            <div className="modal-body">{children}</div>
+            {footer && <div className="modal-footer">{footer}</div>}
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   )
 }

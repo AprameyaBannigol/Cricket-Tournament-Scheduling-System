@@ -1,248 +1,152 @@
-/**
- * ══════════════════════════════════════════════════════════════
- *  SETUP WORKFLOW — Step 6: Availability Configuration
- * ══════════════════════════════════════════════════════════════
- *  Dedicated form for venue blackout days, match slot windows,
- *  and pitch rolling intervals.
- */
-
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { motion } from 'framer-motion'
-import {
-  CalendarDays,
-  Clock,
-  ArrowRight,
-  ArrowLeft,
-  CheckCircle2,
-  Calendar,
-  AlertTriangle,
-  Info,
-} from 'lucide-react'
-import { Card, Button, Input, SectionHeader, Badge } from '../../components/ui'
+import { ChevronLeft } from 'lucide-react'
 import { useTournamentSetup } from '../../context/TournamentSetupContext'
-import { motionPresets } from '../../design/tokens'
+import { Field, PageHeader, StatusBadge } from '../../components/ui'
 
 export default function AvailabilityConfigPage() {
   const navigate = useNavigate()
   const { setupState, availability, saveAvailability, updateStepStatus } = useTournamentSetup()
 
-  return <AvailabilityConfigurationForm initial={availability} status={setupState.stepStatus.availability}
-    onBack={() => navigate('/officials')} onSave={(slots) => {
-      saveAvailability(slots)
-      updateStepStatus('availability', 'Completed')
-      navigate('/setup/constraints')
-    }} />
+  return (
+    <AvailabilityConfigurationForm initial={availability} status={setupState.stepStatus.availability}
+      context="Setup step 6 of 7"
+      onBack={() => navigate('/officials')}
+      onSave={(slots) => {
+        saveAvailability(slots)
+        updateStepStatus('availability', 'Completed')
+        navigate('/setup/constraints')
+      }} />
+  )
 }
 
-export function AvailabilityConfigurationForm({ initial, status, onSave, onBack, live, saving,
-  renderWindows, scopedControls, feedback }) {
+const sessions = [
+  { key: 'morning', label: 'Morning' },
+  { key: 'afternoon', label: 'Afternoon' },
+  { key: 'night', label: 'Night (floodlit)' },
+]
+
+// Shared by the demo page and the live page.
+// In live mode, `live` holds { startDate, endDate, allowNight, stadium } for the selected
+// team/stadium/official, `scopedControls` is the resource picker and `renderWindows`
+// draws the list of dated windows. The demo has neither and keeps simple preferences instead.
+export function AvailabilityConfigurationForm({
+  initial, status, context, toolbar, onSave, onBack, live, saving, renderWindows, scopedControls, feedback,
+}) {
   const [slots, setSlots] = useState(initial)
+  const nightDisabled = Boolean(live && !live.allowNight)
+
+  function handleSubmit(event) {
+    event.preventDefault()
+    // The live page has two submit buttons; the one with value="stay" saves without moving on.
+    const proceed = event.nativeEvent.submitter?.value !== 'stay'
+    onSave(slots, proceed)
+  }
 
   return (
-    <motion.div className="space-y-6 max-w-4xl mx-auto" {...motionPresets.slideUp}>
-      {/* Top Workflow Banner */}
-      <div className="flex items-center justify-between p-4 bg-emerald-50 border border-emerald-200/80 rounded-xl text-emerald-900">
-        <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center font-bold text-xs">
-            6/7
+    <>
+      <PageHeader context={context} title="Availability"
+        description={live
+          ? 'When each team, ground and official can play. Matches are only placed inside available windows.'
+          : 'Daily playing sessions and rest preferences for the tournament.'}
+        actions={status && <StatusBadge status={status === 'Completed' ? 'Saved' : status} />} />
+
+      {toolbar && <div className="page-toolbar">{toolbar}</div>}
+
+      <form className="panel" onSubmit={handleSubmit}>
+        {scopedControls && <div className="panel-header">{scopedControls}</div>}
+
+        <fieldset disabled={saving}>
+          <div className="form-section">
+            <div className="form-section-intro">
+              <h3>Daily sessions</h3>
+              <p>
+                {live
+                  ? 'Fill in the sessions to add, choose the dates below, then use “Add sessions to dates”.'
+                  : 'The time windows matches can be played in each day.'}
+                {nightDisabled && ' This ground has no floodlights, so night sessions are off.'}
+              </p>
+            </div>
+            <div className="form-grid-3">
+              {sessions.map((session) => {
+                const disabled = session.key === 'night' && nightDisabled
+                return (
+                  <div className="stack-sm" key={session.key}>
+                    <strong className="small">{session.label}</strong>
+                    <Field label="Starts">
+                      <input type="time" disabled={disabled} value={slots[`${session.key}Start`]}
+                        onChange={(event) => setSlots({ ...slots, [`${session.key}Start`]: event.target.value })} />
+                    </Field>
+                    <Field label="Ends">
+                      <input type="time" disabled={disabled} value={slots[`${session.key}End`]}
+                        onChange={(event) => setSlots({ ...slots, [`${session.key}End`]: event.target.value })} />
+                    </Field>
+                  </div>
+                )
+              })}
+            </div>
           </div>
-          <div>
-            <p className="text-xs font-bold uppercase tracking-wider text-emerald-800">
-              Tournament Setup Workflow · Step 6
-            </p>
-            <h2 className="text-sm font-bold text-emerald-950">
-              {live ? 'Resource Time Slots & Blackout Windows' : 'Stadium Time Slots & Ground Maintenance Windows'}
-            </h2>
+
+          <div className="form-section">
+            <div className="form-section-intro">
+              <h3>Dates</h3>
+              <p>{live ? 'The sessions above are added for every day in this range.' : 'The first and last day of play.'}</p>
+            </div>
+            <div className="form-grid">
+              <Field label={live ? 'From' : 'Tournament starts'}>
+                <input type="date" min={live?.startDate} max={live?.endDate} required={!live}
+                  value={slots.startDate} onChange={(event) => setSlots({ ...slots, startDate: event.target.value })} />
+              </Field>
+              <Field label={live ? 'Until' : 'Tournament ends'}>
+                <input type="date" min={slots.startDate} max={live?.endDate} required={!live}
+                  value={slots.endDate} onChange={(event) => setSlots({ ...slots, endDate: event.target.value })} />
+              </Field>
+            </div>
+          </div>
+
+          {!live && (
+            <div className="form-section">
+              <div className="form-section-intro">
+                <h3>Rest and reserve days</h3>
+                <p>The demo fixture generator skips the weekly rest day. The other values are kept as preferences.</p>
+              </div>
+              <div className="form-grid">
+                <Field label="Weekly rest day">
+                  <select value={slots.weeklyRestDay} onChange={(event) => setSlots({ ...slots, weeklyRestDay: event.target.value })}>
+                    <option value="">No rest day</option>
+                    {['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].map((day) => <option key={day}>{day}</option>)}
+                  </select>
+                </Field>
+                <Field label="Reserve day for washed-out matches">
+                  <input type="date" value={slots.reserveDay} onChange={(event) => setSlots({ ...slots, reserveDay: event.target.value })} />
+                </Field>
+                <Field label="Team recovery (hours)">
+                  <input type="number" min="0" max="168" value={slots.teamRecoveryHours}
+                    onChange={(event) => setSlots({ ...slots, teamRecoveryHours: Number(event.target.value) })} />
+                </Field>
+                <Field label="Pitch rest between matches (hours)">
+                  <input type="number" min="0" value={slots.pitchRestHours}
+                    onChange={(event) => setSlots({ ...slots, pitchRestHours: Number(event.target.value) })} />
+                </Field>
+              </div>
+            </div>
+          )}
+
+          {renderWindows && <div className="form-section form-section-full">{renderWindows(slots)}</div>}
+        </fieldset>
+
+        {feedback && <div className="form-notice">{feedback}</div>}
+
+        <div className="form-footer">
+          <button className="btn btn-ghost" type="button" onClick={onBack}><ChevronLeft size={16} /> Officials</button>
+          <div className="row">
+            {live && <button className="btn btn-secondary" type="submit" value="stay" disabled={saving}>Save</button>}
+            <button className="btn btn-primary" type="submit" disabled={saving}>
+              {saving ? 'Saving…' : 'Save and continue to constraints'}
+            </button>
           </div>
         </div>
-
-        <Badge
-          variant={status === 'Completed' ? 'success' : 'warning'}
-          dot
-        >
-          {status}
-        </Badge>
-      </div>
-
-      <Card className="p-6 sm:p-8" hover={false}>
-        <SectionHeader
-          title="Daily Match Slot Windows"
-          subtitle={live ? 'Save explicit availability and blackout periods for the selected resource.'
-            : 'Record preferred time windows and blackout dates; scheduling does not validate or allocate these inputs here.'}
-        />
-
-        {scopedControls}
-        <form onSubmit={(e) => { e.preventDefault(); onSave(slots, e.nativeEvent.submitter?.value !== 'stay') }}
-          className="space-y-6 mt-4">
-          <fieldset disabled={saving} className="space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {/* Morning Slot */}
-            <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/60 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-900">Morning Session</span>
-                {!live && <Badge variant="success" size="sm">Active</Badge>}
-              </div>
-              <Input
-                label="Start Time"
-                type="time"
-                value={slots.morningStart}
-                onChange={(e) => setSlots({ ...slots, morningStart: e.target.value })}
-              />
-              <Input
-                label="End Cutoff"
-                type="time"
-                value={slots.morningEnd}
-                onChange={(e) => setSlots({ ...slots, morningEnd: e.target.value })}
-              />
-            </div>
-
-            {/* Afternoon Slot */}
-            <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/60 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-900">Afternoon Session</span>
-                {!live && <Badge variant="success" size="sm">Active</Badge>}
-              </div>
-              <Input
-                label="Start Time"
-                type="time"
-                value={slots.afternoonStart}
-                onChange={(e) => setSlots({ ...slots, afternoonStart: e.target.value })}
-              />
-              <Input
-                label="End Cutoff"
-                type="time"
-                value={slots.afternoonEnd}
-                onChange={(e) => setSlots({ ...slots, afternoonEnd: e.target.value })}
-              />
-            </div>
-
-            {/* Night Slot */}
-            <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/60 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-900">Night Floodlight Session</span>
-                {(!live || live.stadium) && <Badge variant="warning" size="sm">Floodlit Only</Badge>}
-              </div>
-              <Input
-                label="Start Time"
-                type="time"
-                disabled={Boolean(live && !live.allowNight)}
-                value={slots.nightStart}
-                onChange={(e) => setSlots({ ...slots, nightStart: e.target.value })}
-              />
-              <Input
-                label="End Cutoff"
-                type="time"
-                value={slots.nightEnd}
-                onChange={(e) => setSlots({ ...slots, nightEnd: e.target.value })}
-              />
-            </div>
-          </div>
-
-          <div className="pt-4 border-t border-slate-100">
-            <h3 className="text-sm font-bold text-slate-900 mb-3">
-              Pitch Rest Periods & Blackout Dates
-            </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <Input
-                  label="Minimum Turf Track Rest Interval (Hours)"
-                  disabled={Boolean(live)}
-                  type="number"
-                  value={slots.pitchRestHours}
-                  onChange={(e) => setSlots({ ...slots, pitchRestHours: Number(e.target.value) })}
-                />
-                <p className="text-[11px] text-slate-500 mt-1">
-                  {live ? 'Pitch rest is a demo preference.' : 'Prevents pitch deterioration between heavy consecutive matches'}
-                </p>
-              </div>
-
-              <div>
-                <Input
-                  label="Rain Contingency / Reserve Day"
-                  disabled={Boolean(live)}
-                  value={slots.reserveDay}
-                  onChange={(e) => setSlots({ ...slots, reserveDay: e.target.value })}
-                />
-                <p className="text-[11px] text-slate-500 mt-1">
-                  {live ? 'Use a blackout period below to block assignments on a date.' : 'Reserved for knockout replays in case of inclement Hubballi weather'}
-                </p>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4 border-t border-slate-100">
-              <Input
-                label={live ? "Apply sessions from" : "Tournament start date"}
-                min={live?.startDate} max={live?.endDate}
-                type="date"
-                value={slots.startDate}
-                onChange={(e) => setSlots({ ...slots, startDate: e.target.value })}
-                required={!live}
-              />
-              <Input
-                label={live ? "Apply sessions through" : "Tournament end date"}
-                max={live?.endDate}
-                type="date"
-                value={slots.endDate}
-                min={slots.startDate}
-                onChange={(e) => setSlots({ ...slots, endDate: e.target.value })}
-                required={!live}
-              />
-              <div>
-                <Input
-                  label="Weekly rest day"
-                  disabled={Boolean(live)}
-                  value={slots.weeklyRestDay}
-                  onChange={(e) => setSlots({ ...slots, weeklyRestDay: e.target.value })}
-                  placeholder="Friday"
-                />
-                <p className="text-[11px] text-slate-500 mt-1">{live ? 'Weekly rest is a demo preference.' : 'The demo fixture generator skips this weekday.'}</p>
-              </div>
-              <div>
-                <Input
-                  label="Minimum team recovery (hours)"
-                  disabled={Boolean(live)}
-                  type="number"
-                  min="0"
-                  max="168"
-                  value={slots.teamRecoveryHours}
-                  onChange={(e) => setSlots({ ...slots, teamRecoveryHours: Number(e.target.value) })}
-                />
-                <p className="text-[11px] text-slate-500 mt-1">{live ? 'Set team recovery in Scheduling Constraints.' : 'Stored as a schedule preference for the demonstration.'}</p>
-              </div>
-            </div>
-          </div>
-
-          {renderWindows?.(slots)}
-          </fieldset>
-          {feedback}
-          <div className="pt-6 border-t border-slate-100 flex items-center justify-between">
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              icon={ArrowLeft}
-              onClick={onBack}
-            >
-              Back to Officials
-            </Button>
-
-            {live && <Button type="submit" variant="secondary" size="sm" value="stay" disabled={saving}>
-              Save Availability
-            </Button>}
-            <Button
-              type="submit"
-              disabled={saving}
-              variant="primary"
-              size="md"
-              iconRight={ArrowRight}
-              className="bg-emerald-700 hover:bg-emerald-800"
-            >
-              {saving ? 'Saving…' : 'Save & Proceed to Scheduling Constraints'}
-            </Button>
-          </div>
-        </form>
-      </Card>
-    </motion.div>
+      </form>
+    </>
   )
 }

@@ -1,66 +1,91 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, BarChart3, CalendarDays, RefreshCw, Trophy, Users } from 'lucide-react'
+import { RefreshCw, Users } from 'lucide-react'
 import { teamManagerApi } from '../api/teamManager'
+import {
+  Badge, EmptyState, LoadingState, PageHeader, Panel, ScoreCell, Scoreboard, StatusBadge,
+} from '../components/ui'
+import { formatDateRange, formatDateTime, humanize } from '../utils/format'
 
-function tournamentPath(path, id) {
-  return `${path}?${new URLSearchParams({ tournament: String(id) })}`
-}
-
-function dateLabel(value) {
-  if (!value) return 'Date not set'
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? 'Date not set' : date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: value.includes('T') ? 'short' : undefined })
-}
-
-function Summary({ icon: Icon, label, value }) {
-  return <article className="content-panel organizer-summary"><span className="brand-mark"><Icon size={18} /></span><div><span className="field-note">{label}</span><strong>{value}</strong></div></article>
+function scoped(path, id) {
+  return `${path}?tournament=${id}`
 }
 
 function isUpcoming(match) {
   return !match.result && match.startTime && new Date(match.startTime).getTime() > Date.now()
 }
 
-function MatchRow({ match }) {
-  const result = match.result
-  const scores = result
-    ? `${result.team1Score}/${result.team1Wickets} (${result.team1Overs}) – ${result.team2Score}/${result.team2Wickets} (${result.team2Overs})`
-    : 'Result pending'
-  return <tr>
-    <td><strong>{match.team1} vs {match.team2}</strong></td>
-    <td>{dateLabel(match.startTime)}</td>
-    <td>{match.stadium || 'Venue not set'}</td>
-    <td>{result ? `${result.resultType.replaceAll('_', ' ')} · ${scores}` : scores}</td>
-  </tr>
+function scoreLine(result) {
+  return `${result.team1Score}/${result.team1Wickets} (${result.team1Overs}) v ${result.team2Score}/${result.team2Wickets} (${result.team2Overs})`
 }
 
-function TeamCard({ team }) {
-  const performance = team.performance
-  return <article className="content-panel organizer-tournament-card">
-    <header className="organizer-card-header">
-      <div><span className="eyebrow">ASSIGNED TEAM · {team.status || 'ACTIVE'}</span><h2>{team.teamName}</h2>
-        <p>{team.tournamentName} · {dateLabel(team.tournamentStartDate)} – {dateLabel(team.tournamentEndDate)}</p>
-        {(team.captain || team.coach) && <p>{[team.captain && `Captain: ${team.captain}`, team.coach && `Coach: ${team.coach}`].filter(Boolean).join(' · ')}</p>}
+function TeamSheet({ team }) {
+  const record = team.performance
+  // Unplayed matches first (in date order), then results.
+  const fixtures = [...team.matches].sort((a, b) => {
+    if (Boolean(a.result) !== Boolean(b.result)) return a.result ? 1 : -1
+    return String(a.startTime).localeCompare(String(b.startTime))
+  })
+
+  return (
+    <Panel className="tournament-sheet" flush
+      title={team.teamName}
+      subtitle={`${team.tournamentName}, ${formatDateRange(team.tournamentStartDate, team.tournamentEndDate)}`}
+      actions={<>
+        {team.status && <StatusBadge status={team.status} />}
+        <Link className="btn btn-secondary btn-sm" to={scoped('/teams', team.tournamentId)}>Team details</Link>
+      </>}>
+      <div className="panel-body stack">
+        {(team.captain || team.coach) && (
+          <p className="muted small">
+            {team.captain && <>Captain <strong>{team.captain}</strong></>}
+            {team.captain && team.coach && ', '}
+            {team.coach && <>coach <strong>{team.coach}</strong></>}
+          </p>
+        )}
+        <div className="record-line">
+          <span><b>{record?.played ?? 0}</b>played</span>
+          <span><b>{record?.won ?? 0}</b>won</span>
+          <span><b>{record?.lost ?? 0}</b>lost</span>
+          <span><b>{record?.points ?? 0}</b>points</span>
+          <span><b>{record?.netRunRate ?? '—'}</b>net run rate</span>
+        </div>
       </div>
-      <Link className="button button-secondary" to={tournamentPath('/teams', team.tournamentId)}>View team</Link>
-    </header>
-    <div className="organizer-summary-grid">
-      <Summary icon={CalendarDays} label="Upcoming fixtures" value={team.matches.filter(isUpcoming).length} />
-      <Summary icon={Trophy} label="Completed fixtures" value={team.matches.filter((match) => match.result).length} />
-      <Summary icon={Users} label="Wins · Losses" value={`${performance?.won ?? 0} · ${performance?.lost ?? 0}`} />
-      <Summary icon={Users} label="Played" value={performance?.played ?? 0} />
-      <Summary icon={BarChart3} label="Points · NRR" value={`${performance?.points ?? '0'} · ${performance?.netRunRate ?? '—'}`} />
-    </div>
-    {team.matches.length ? <div className="table-scroll"><table className="dark-table">
-      <thead><tr><th>Fixture</th><th>Match date</th><th>Stadium</th><th>Result / status</th></tr></thead>
-      <tbody>{team.matches.map((match) => <MatchRow key={match.fixtureId} match={match} />)}</tbody>
-    </table></div> : <p className="field-note">No scheduled fixtures for this team yet.</p>}
-    <div className="organizer-workflow-grid">
-      <Link className="organizer-workflow-link" to={tournamentPath('/results', team.tournamentId)}>Match results <ArrowRight size={14} /></Link>
-      <Link className="organizer-workflow-link" to={tournamentPath('/standings', team.tournamentId)}>Tournament standings <ArrowRight size={14} /></Link>
-      <Link className="organizer-workflow-link" to={tournamentPath('/analytics', team.tournamentId)}>Tournament analytics <ArrowRight size={14} /></Link>
-    </div>
-  </article>
+
+      {fixtures.length === 0 ? (
+        <EmptyState title="No fixtures yet">Fixtures appear here once the organizer saves a schedule.</EmptyState>
+      ) : (
+        <div className="table-wrap">
+          <table className="table table-stack">
+            <thead><tr><th>Match</th><th>When</th><th>Ground</th><th>Result</th></tr></thead>
+            <tbody>
+              {fixtures.map((match) => (
+                <tr key={match.fixtureId}>
+                  <td><span className="cell-main">{match.team1} v {match.team2}</span></td>
+                  <td data-label="When" className="num">{formatDateTime(match.startTime)}</td>
+                  <td data-label="Ground">{match.stadium || 'Not set'}</td>
+                  <td data-label="Result">
+                    {match.result
+                      ? <>{humanize(match.result.resultType)}<span className="cell-sub num">{scoreLine(match.result)}</span></>
+                      : <Badge tone={isUpcoming(match) ? 'info' : 'warning'}>{isUpcoming(match) ? 'Upcoming' : 'Result pending'}</Badge>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <div className="panel-footer">
+        <span className="muted small">For the whole tournament:</span>
+        <div className="row">
+          <Link className="text-link" to={scoped('/results', team.tournamentId)}>Results</Link>
+          <Link className="text-link" to={scoped('/standings', team.tournamentId)}>Standings</Link>
+          <Link className="text-link" to={scoped('/analytics', team.tournamentId)}>Analytics</Link>
+        </div>
+      </div>
+    </Panel>
+  )
 }
 
 export default function TeamManagerDashboardPage() {
@@ -74,7 +99,7 @@ export default function TeamManagerDashboardPage() {
     try {
       setData(await teamManagerApi.dashboard(signal))
     } catch (requestError) {
-      if (!signal?.aborted) setError(requestError.message || 'Could not load assigned team information.')
+      if (!signal?.aborted) setError(requestError.message || 'Could not load your teams.')
     } finally {
       if (!signal?.aborted) setLoading(false)
     }
@@ -86,27 +111,51 @@ export default function TeamManagerDashboardPage() {
     return () => controller.abort()
   }, [load])
 
-  return <div className="workspace-page organizer-dashboard">
-    <header className="page-intro">
-      <span className="eyebrow">TEAM MANAGER WORKSPACE</span>
-      <h1>Team Manager Dashboard</h1>
-      <p>View your assigned teams, upcoming fixtures and recorded results.</p>
-      <div className="page-actions"><button className="button button-secondary" type="button" disabled={loading} onClick={() => load()}><RefreshCw size={15} /> Refresh</button></div>
-    </header>
-    {loading && !data && <p role="status">Loading assigned teams…</p>}
-    {loading && data && <p className="field-note" role="status">Refreshing team data…</p>}
-    {error && <section className="content-panel"><p className="form-message" role="alert">{error}</p><button className="button button-secondary" type="button" onClick={() => load()}>Try again</button></section>}
-    {!loading && !error && data?.teams?.length === 0 && <section className="empty-panel organizer-empty-state">
-      <h2>No team assigned</h2><p>Your account does not have a team assignment yet. Ask an administrator to assign a team.</p>
-    </section>}
-    {data?.teams?.length > 0 && <>
-      <section className="organizer-overview-stats" aria-label="Assigned team totals">
-        <Summary icon={Users} label="Assigned teams" value={data.teams.length} />
-        <Summary icon={Trophy} label="Tournament entries" value={new Set(data.teams.map((team) => team.tournamentId)).size} />
-        <Summary icon={CalendarDays} label="Scheduled fixtures" value={data.teams.reduce((sum, team) => sum + team.matches.length, 0)} />
-        <Summary icon={BarChart3} label="Completed matches" value={data.teams.reduce((sum, team) => sum + team.matches.filter((match) => match.result).length, 0)} />
-      </section>
-      <div className="organizer-tournament-list">{data.teams.map((team) => <TeamCard key={team.teamId} team={team} />)}</div>
-    </>}
-  </div>
+  const teams = data?.teams ?? []
+  const allMatches = teams.flatMap((team) => team.matches)
+
+  return (
+    <>
+      <PageHeader
+        title="Team manager dashboard"
+        description="Your teams, their next fixtures and their results so far."
+        actions={
+          <button className="btn btn-secondary" type="button" disabled={loading} onClick={() => load()}>
+            <RefreshCw size={15} /> {loading && data ? 'Refreshing…' : 'Refresh'}
+          </button>
+        }
+      />
+
+      {loading && !data && <LoadingState message="Loading your teams…" />}
+
+      {error && (
+        <Panel>
+          <EmptyState title="Could not load your teams"
+            actions={<button className="btn btn-secondary" type="button" onClick={() => load()}>Try again</button>}>
+            {error}
+          </EmptyState>
+        </Panel>
+      )}
+
+      {data && !error && teams.length === 0 && (
+        <Panel>
+          <EmptyState icon={Users} title="No team assigned to you yet">
+            Ask an administrator to assign your account to a team.
+          </EmptyState>
+        </Panel>
+      )}
+
+      {teams.length > 0 && (
+        <div className="stack">
+          <Scoreboard label="Your teams">
+            <ScoreCell value={teams.length} label="Teams" />
+            <ScoreCell value={new Set(teams.map((team) => team.tournamentId)).size} label="Tournaments" />
+            <ScoreCell value={allMatches.filter(isUpcoming).length} label="Upcoming" />
+            <ScoreCell value={allMatches.filter((match) => match.result).length} label="Played" />
+          </Scoreboard>
+          {teams.map((team) => <TeamSheet key={team.teamId} team={team} />)}
+        </div>
+      )}
+    </>
+  )
 }
