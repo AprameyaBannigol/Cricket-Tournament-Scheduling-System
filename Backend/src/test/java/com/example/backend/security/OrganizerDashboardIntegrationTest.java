@@ -2,7 +2,6 @@ package com.example.backend.security;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -22,7 +21,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.MvcResult;
+import com.example.backend.TestData;
 
 @SpringBootTest(properties = {
     "spring.datasource.url=jdbc:h2:mem:batch6organizer;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
@@ -42,22 +41,7 @@ class OrganizerDashboardIntegrationTest {
     @BeforeEach
     void clearIsolatedDatabase() {
         passwords.clear();
-        jdbc.update("delete from organizer_tournament_assignment");
-        jdbc.update("delete from team_manager_assignment");
-        jdbc.update("delete from match_result");
-        jdbc.update("delete from match_official");
-        jdbc.update("delete from scheduling_conflict");
-        jdbc.update("delete from \"match\"");
-        jdbc.update("delete from schedule_version");
-        jdbc.update("delete from fixture");
-        jdbc.update("delete from availability");
-        jdbc.update("delete from venue_travel_time");
-        jdbc.update("delete from official");
-        jdbc.update("delete from stadium");
-        jdbc.update("delete from team");
-        jdbc.update("delete from match_configuration");
-        jdbc.update("delete from scheduling_constraints");
-        jdbc.update("delete from tournament");
+        TestData.clearTournamentData(jdbc);
         users.deleteAll();
     }
 
@@ -145,10 +129,6 @@ class OrganizerDashboardIntegrationTest {
 
     private MockHttpSession login(AppUser user) throws Exception {
         String password = passwords.get(user.getId());
-        MvcResult result = mvc.perform(post("/api/auth/login").with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"email\":\"" + user.getEmail() + "\",\"password\":\"" + password
-                        + "\",\"selectedRole\":\"" + user.getRoles().iterator().next().name() + "\"}"))
-            .andExpect(status().isOk()).andReturn();
-        return (MockHttpSession) result.getRequest().getSession(false);
+        return TestData.login(mvc, user.getEmail(), password, user.getRoles().iterator().next());
     }
 }

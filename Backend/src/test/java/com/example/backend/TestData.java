@@ -1,11 +1,21 @@
 package com.example.backend;
 
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
 import java.time.LocalDate;
+
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.test.web.servlet.MockMvc;
 
 import com.example.backend.e2.entity.Official;
 import com.example.backend.e2.entity.Stadium;
 import com.example.backend.e2.entity.Team;
 import com.example.backend.e2.entity.Tournament;
+import com.example.backend.security.AppRole;
 
 // Builders and helpers shared by the tests. Entities are returned unsaved.
 public final class TestData {
@@ -45,5 +55,23 @@ public final class TestData {
         official.setRole(role);
         official.setStatus("ACTIVE");
         return official;
+    }
+
+    // Empties every tournament table, children first. Accounts are left to the caller.
+    public static void clearTournamentData(JdbcTemplate jdbc) {
+        for (String table : new String[] { "organizer_tournament_assignment", "team_manager_assignment",
+                "match_result", "match_official", "scheduling_conflict", "\"match\"", "schedule_version", "fixture",
+                "availability", "venue_travel_time", "official", "stadium", "team", "match_configuration",
+                "scheduling_constraints", "tournament" }) {
+            jdbc.update("delete from " + table);
+        }
+    }
+
+    // Signs in through the real login endpoint and returns the new session.
+    public static MockHttpSession login(MockMvc mvc, String email, String password, AppRole role) throws Exception {
+        return (MockHttpSession) mvc.perform(post("/api/auth/login").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"" + email + "\",\"password\":\"" + password
+                    + "\",\"selectedRole\":\"" + role.name() + "\"}"))
+            .andExpect(status().isOk()).andReturn().getRequest().getSession(false);
     }
 }

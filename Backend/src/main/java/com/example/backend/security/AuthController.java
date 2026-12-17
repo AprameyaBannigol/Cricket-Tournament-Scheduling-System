@@ -85,7 +85,10 @@ public class AuthController {
             SecurityContextHolder.setContext(context);
             contextRepository.saveContext(context, servletRequest, servletResponse);
             csrfTokens.saveToken(null, servletRequest, servletResponse);
-            return ResponseEntity.ok(currentUser(roleContext));
+            AppUser account = users.findByEmailIgnoreCase(roleContext.getName()).orElseThrow();
+            // Ties the session to the current password, so a later password reset ends it.
+            CredentialStamp.store(servletRequest.getSession(), account);
+            return ResponseEntity.ok(currentUser(roleContext, account));
         } catch (AuthenticationException exception) {
             loginAttempts.recordFailure(email);
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
@@ -111,7 +114,10 @@ public class AuthController {
     }
 
     private CurrentUser currentUser(Authentication authentication) {
-        AppUser user = users.findByEmailIgnoreCase(authentication.getName()).orElseThrow();
+        return currentUser(authentication, users.findByEmailIgnoreCase(authentication.getName()).orElseThrow());
+    }
+
+    private CurrentUser currentUser(Authentication authentication, AppUser user) {
         Set<String> roles = authentication.getAuthorities().stream()
                 .map(authority -> authority.getAuthority())
                 .filter(authority -> authority.startsWith("ROLE_"))

@@ -20,7 +20,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.MvcResult;
+import com.example.backend.TestData;
 
 @SpringBootTest(properties = {
     "spring.datasource.url=jdbc:h2:mem:batch6teammanager;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
@@ -41,22 +41,7 @@ class TeamManagerDashboardIntegrationTest {
 
     @BeforeEach
     void clearIsolatedDatabase() {
-        jdbc.update("delete from organizer_tournament_assignment");
-        jdbc.update("delete from team_manager_assignment");
-        jdbc.update("delete from match_result");
-        jdbc.update("delete from match_official");
-        jdbc.update("delete from scheduling_conflict");
-        jdbc.update("delete from \"match\"");
-        jdbc.update("delete from schedule_version");
-        jdbc.update("delete from fixture");
-        jdbc.update("delete from availability");
-        jdbc.update("delete from venue_travel_time");
-        jdbc.update("delete from official");
-        jdbc.update("delete from stadium");
-        jdbc.update("delete from team");
-        jdbc.update("delete from match_configuration");
-        jdbc.update("delete from scheduling_constraints");
-        jdbc.update("delete from tournament");
+        TestData.clearTournamentData(jdbc);
         users.deleteAll();
         managerPassword = otherManagerPassword = viewerPassword = null;
     }
@@ -171,10 +156,6 @@ class TeamManagerDashboardIntegrationTest {
     private String passwordFor(AppRole role) { return role == AppRole.ORGANIZER ? organizerPassword : adminPassword; }
 
     private MockHttpSession login(AppUser user, String password) throws Exception {
-        MvcResult result = mvc.perform(post("/api/auth/login").with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"email\":\"" + user.getEmail() + "\",\"password\":\"" + password
-                        + "\",\"selectedRole\":\"" + user.getRoles().iterator().next().name() + "\"}"))
-            .andExpect(status().isOk()).andReturn();
-        return (MockHttpSession) result.getRequest().getSession(false);
+        return TestData.login(mvc, user.getEmail(), password, user.getRoles().iterator().next());
     }
 }

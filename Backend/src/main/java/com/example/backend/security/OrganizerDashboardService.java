@@ -10,7 +10,6 @@ import org.springframework.stereotype.Service;
 
 import com.example.backend.e2.dto.ScheduleReadiness;
 import com.example.backend.e2.dto.ScheduleVersionSummary;
-import com.example.backend.e2.dto.TournamentMatchResult;
 import com.example.backend.e2.service.MatchResultService;
 import com.example.backend.e2.service.TournamentScheduleApiService;
 import com.example.backend.e2.service.TournamentSchedulingDataLoader;

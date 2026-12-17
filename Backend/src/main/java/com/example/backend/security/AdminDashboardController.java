@@ -7,7 +7,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import org.springframework.data.domain.Sort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -31,7 +30,7 @@ public class AdminDashboardController {
     @GetMapping("/dashboard")
     @Transactional(readOnly = true)
     public DashboardResponse dashboard() {
-        List<AppUser> accounts = users.findAll(Sort.by(Sort.Direction.ASC, "email"));
+        List<AppUser> accounts = users.findAllByOrderByEmailAsc();
         Map<AppRole, Long> usersByRole = new EnumMap<>(AppRole.class);
         for (AppRole role : AppRole.values()) usersByRole.put(role, 0L);
         for (AppUser account : accounts) {
@@ -54,13 +53,19 @@ public class AdminDashboardController {
                 account.getId(), account.getEmail(), account.isEnabled(), account.getCreatedAt(), account.getRoles(),
                 tournamentsByUser.getOrDefault(account.getId(), List.of()),
                 teamsByUser.getOrDefault(account.getId(), List.of()))).toList();
-        Long tournamentCount = jdbc.queryForObject("select count(*) from tournament", Long.class);
-        Long teamCount = jdbc.queryForObject("select count(*) from team", Long.class);
-        return new DashboardResponse(accounts.size(), usersByRole, tournamentCount, teamCount, accountViews);
+        // The assignment forms need every tournament and team; sending them here saves the page
+        // one request per tournament, and the totals come from the same rows.
+        List<AssignedTournament> tournaments = jdbc.query("select tournament_id, name from tournament order by name, tournament_id",
+                (row, index) -> new AssignedTournament(row.getLong("tournament_id"), row.getString("name")));
+        List<AssignedTeam> teams = jdbc.query("select t.team_id, t.team_name, t.tournament_id, tr.name as tournament_name from team t join tournament tr on tr.tournament_id=t.tournament_id order by tr.name, t.team_name, t.team_id",
+                (row, index) -> new AssignedTeam(row.getLong("team_id"), row.getString("team_name"),
+                        row.getLong("tournament_id"), row.getString("tournament_name")));
+        return new DashboardResponse(accounts.size(), usersByRole, (long) tournaments.size(), (long) teams.size(),
+                accountViews, tournaments, teams);
     }
 
     public record DashboardResponse(long totalUsers, Map<AppRole, Long> usersByRole, Long totalTournaments,
-            Long totalTeams, List<AccountView> users) { }
+            Long totalTeams, List<AccountView> users, List<AssignedTournament> tournaments, List<AssignedTeam> teams) { }
     public record AccountView(Long id, String email, boolean enabled, Instant createdAt, java.util.Set<AppRole> roles,
             List<AssignedTournament> tournaments, List<AssignedTeam> teams) { }
     public record AssignedTournament(Long tournamentId, String name) { }
