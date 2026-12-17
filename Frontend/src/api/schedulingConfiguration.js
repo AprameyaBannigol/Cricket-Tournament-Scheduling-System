@@ -1,7 +1,6 @@
 import { requestJson } from './client.js'
-import { tournamentIdPath, tournamentsPath } from './tournaments.js'
+import { tournamentIdPath, tournamentPath } from './tournaments.js'
 
-const tournamentPath = (id) => `${tournamentsPath}/${tournamentIdPath(id)}`
 const configurationApi = (resourcePath) => ({
   get: (id, signal) => requestJson(`${tournamentPath(id)}/${resourcePath}`, { signal }),
   save: (id, body) => requestJson(`${tournamentPath(id)}/${resourcePath}`, { method: 'PUT', body }),

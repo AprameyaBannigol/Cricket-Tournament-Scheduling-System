@@ -13,6 +13,21 @@ import { formatDateTime, humanize, plural } from '../utils/format'
 // Cricket overs: whole overs plus 0–5 balls, e.g. "19.4".
 const oversPattern = '\\d+(\\.[0-5])?'
 
+// Completed and tied matches need both innings; abandoned and no-result matches may have none.
+const PLAYED_RESULTS = ['COMPLETED', 'TIED']
+
+// One team's innings for the request. For an unplayed result, blank runs means the team did not bat.
+function innings(form, key) {
+  if (!PLAYED_RESULTS.includes(form.resultType) && String(form[`${key}Score`]).trim() === '') {
+    return { [`${key}Score`]: null, [`${key}Wickets`]: null, [`${key}Overs`]: null }
+  }
+  return {
+    [`${key}Score`]: Number(form[`${key}Score`]),
+    [`${key}Wickets`]: Number(form[`${key}Wickets`]),
+    [`${key}Overs`]: form[`${key}Overs`],
+  }
+}
+
 export default function LiveResultsPage() {
   return (
     <LiveTournamentSelection>
@@ -92,12 +107,8 @@ function TournamentResults({ tournament, selector }) {
     try {
       const saved = await matchResultsApi.save(id, selected.fixtureId, {
         resultType: form.resultType,
-        team1Score: Number(form.team1Score),
-        team1Wickets: Number(form.team1Wickets),
-        team1Overs: form.team1Overs,
-        team2Score: Number(form.team2Score),
-        team2Wickets: Number(form.team2Wickets),
-        team2Overs: form.team2Overs,
+        ...innings(form, 'team1'),
+        ...innings(form, 'team2'),
         remarks: form.remarks || null,
       })
       setSavedRows((rowsById) => ({ ...rowsById, [`${id}/${selected.fixtureId}`]: { ...selected, ...saved } }))
@@ -144,9 +155,11 @@ function TournamentResults({ tournament, selector }) {
                     </td>
                     <td data-label="Starts">{formatDateTime(row.startTime)}</td>
                     <td data-label="Ground">{row.stadium || '—'}</td>
-                    <td data-label="Result">{row.result ? resultLabel(row.result) : <Badge>Not entered</Badge>}</td>
+                    <td data-label="Result">{row.result ? resultLabel(row.result) : <Badge>{row.resultOpen ? 'Not entered' : 'Not started'}</Badge>}</td>
                     <td className="actions">
-                      <button className="btn btn-secondary btn-sm" type="button" disabled={oversLimit == null} onClick={() => openEditor(row)}>
+                      <button className="btn btn-secondary btn-sm" type="button" disabled={oversLimit == null || !row.resultOpen}
+                        title={row.resultOpen ? undefined : 'Results can be entered once the match has started'}
+                        onClick={() => openEditor(row)}>
                         {row.result ? 'Edit result' : 'Enter result'}
                       </button>
                     </td>
@@ -182,23 +195,28 @@ function TournamentResults({ tournament, selector }) {
                   <option value="NO_RESULT">No result</option>
                 </select>
               </Field>
-              {[['team1', selected.team1], ['team2', selected.team2]].map(([key, teamName]) => (
+              {[['team1', selected.team1], ['team2', selected.team2]].map(([key, teamName]) => {
+                const played = PLAYED_RESULTS.includes(form.resultType)
+                // Wickets and overs are needed once runs are given, or always for a played match.
+                const needsInnings = played || String(form[`${key}Score`]).trim() !== ''
+                return (
                 <div key={key}>
                   <h3 className="form-subheading">{teamName}</h3>
                   <div className="form-grid form-grid-3">
-                    <Field label="Runs">
-                      <input required type="number" min="0" value={form[`${key}Score`]} onChange={(event) => set(`${key}Score`, event.target.value)} />
+                    <Field label="Runs" hint={played ? undefined : 'Leave empty if this team did not bat'}>
+                      <input required={played} type="number" min="0" value={form[`${key}Score`]} onChange={(event) => set(`${key}Score`, event.target.value)} />
                     </Field>
                     <Field label="Wickets">
-                      <input required type="number" min="0" max="10" value={form[`${key}Wickets`]} onChange={(event) => set(`${key}Wickets`, event.target.value)} />
+                      <input required={needsInnings} type="number" min="0" max="10" value={form[`${key}Wickets`]} onChange={(event) => set(`${key}Wickets`, event.target.value)} />
                     </Field>
                     <Field label="Overs" hint={`Up to ${oversLimit}.0`}>
-                      <input required inputMode="decimal" pattern={oversPattern} title="Overs and balls, for example 19.4"
+                      <input required={needsInnings} inputMode="decimal" pattern={oversPattern} title="Overs and balls, for example 19.4"
                         value={form[`${key}Overs`]} onChange={(event) => set(`${key}Overs`, event.target.value)} />
                     </Field>
                   </div>
                 </div>
-              ))}
+                )
+              })}
               <Field label="Remarks" hint="Optional, for example a rain reduction">
                 <textarea maxLength="1000" rows="3" value={form.remarks} onChange={(event) => set('remarks', event.target.value)} />
               </Field>

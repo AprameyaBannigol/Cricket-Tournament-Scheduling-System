@@ -2,21 +2,21 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { RefreshCw, Users } from 'lucide-react'
 import { teamManagerApi } from '../api/teamManager'
+import { scheduleWorkspacePath as scoped } from '../api/schedules'
 import {
   Badge, EmptyState, LoadingState, PageHeader, Panel, ScoreCell, Scoreboard, StatusBadge,
 } from '../components/ui'
 import { formatDateRange, formatDateTime, humanize } from '../utils/format'
 
-function scoped(path, id) {
-  return `${path}?tournament=${id}`
-}
-
 function isUpcoming(match) {
   return !match.result && match.startTime && new Date(match.startTime).getTime() > Date.now()
 }
 
+// Abandoned and no-result matches may have no score for one or both teams.
 function scoreLine(result) {
-  return `${result.team1Score}/${result.team1Wickets} (${result.team1Overs}) v ${result.team2Score}/${result.team2Wickets} (${result.team2Overs})`
+  const side = (score, wickets, overs) => score == null ? '–' : `${score}/${wickets} (${overs})`
+  if (result.team1Score == null && result.team2Score == null) return ''
+  return `${side(result.team1Score, result.team1Wickets, result.team1Overs)} v ${side(result.team2Score, result.team2Wickets, result.team2Overs)}`
 }
 
 function TeamSheet({ team }) {

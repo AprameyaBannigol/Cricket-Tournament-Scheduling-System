@@ -47,7 +47,7 @@ This guide points to the implementation in this checkout. Line references refer 
 | Where does login submission preserve and use the selected role? | `Frontend/src/pages/WorkspacePages.jsx` | `LoginPage.submit` | 335–389 | Sends `selectedRole`, handles errors, then navigates to that role's dashboard. |
 | Where do frontend dashboard guards live? | `Frontend/src/App.jsx` | `RequireAdmin`, `RequireOrganizer`, `RequireTeamManager`, `RequireViewer` | 75–109, routes 128–131 | Hides or redirects UI routes for a user without the role; these guards do not replace backend security. |
 | Where does React attach session cookies and CSRF tokens? | `Frontend/src/api/client.js` | `requestJson`, `ensureCsrfToken` | 11, 51 | Central API client sends cookies and adds the CSRF header to non-read requests. |
-| Where are the frontend schedule/result/statistics APIs connected? | `Frontend/src/api/schedules.js`, `matchResults.js`, `statistics.js` | API methods | schedules 28–49; results 5–10; statistics 6–9 | Calls the corresponding `/api/tournaments/{id}/...` endpoints. |
+| Where are the frontend schedule/result/statistics APIs connected? | `Frontend/src/api/schedules.js`, `matchResults.js`, `statistics.js` | API methods | schedules 27–49; results 5–10; statistics 4–7 | Calls the corresponding `/api/tournaments/{id}/...` endpoints. |
 
 ## Scheduling and constraints explained
 

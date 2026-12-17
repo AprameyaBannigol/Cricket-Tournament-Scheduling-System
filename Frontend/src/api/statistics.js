@@ -1,7 +1,5 @@
 import { requestJson } from './client.js'
-import { tournamentIdPath, tournamentsPath } from './tournaments.js'
-
-const base = (id) => `${tournamentsPath}/${tournamentIdPath(id)}`
+import { tournamentPath as base } from './tournaments.js'
 
 export const statisticsApi = {
   standings: (id, signal) => requestJson(`${base(id)}/standings`, { signal }),

@@ -18,6 +18,9 @@ export function tournamentIdPath(value) {
   return BigInt(id).toString()
 }
 
+// "/api/tournaments/{id}", shared by the per-tournament API modules.
+export const tournamentPath = (id) => `${tournamentsPath}/${tournamentIdPath(id)}`
+
 function toTournament(dto) {
   if (!Number.isSafeInteger(dto?.tournamentId) || dto.tournamentId <= 0 || typeof dto.name !== 'string') {
     throw new Error('The server returned an invalid tournament record.')

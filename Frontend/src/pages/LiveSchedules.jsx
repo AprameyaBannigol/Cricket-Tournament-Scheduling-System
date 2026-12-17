@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { History } from 'lucide-react'
+import { CloudSun, History } from 'lucide-react'
 import { scheduleApi, scheduleWorkspacePath } from '../api/schedules'
 import { useApiResource } from '../api/useApiResource'
 import { LiveTournamentSelection } from '../components/LiveTournamentResources'
@@ -242,6 +242,7 @@ function SavedScheduleDetail({ tournament, selector, version }) {
         actions={<>
           <Link className="btn btn-secondary" to={scheduleWorkspacePath('/versions', id, version)}>Versions</Link>
           {canEnterResults && <Link className="btn btn-secondary" to={scheduleWorkspacePath('/results', id)}>Results</Link>}
+          <Link className="btn btn-secondary" to={scheduleWorkspacePath('/weather', id)}><CloudSun size={15} aria-hidden="true" /> Weather</Link>
           {canGenerate && <Link className="btn btn-primary" to={scheduleWorkspacePath('/schedule/generate', id)}>Generate new version</Link>}
         </>}
       />

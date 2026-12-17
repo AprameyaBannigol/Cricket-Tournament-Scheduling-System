@@ -28,5 +28,5 @@ All styles live in `src/index.css` as plain CSS with CSS variables (no Tailwind)
 ## Known backend limits
 
 - There are no endpoints for changing a password, profile or notifications, so Settings shows these as unavailable.
-- The "Respect ground blackout dates" and "Keep a reserve day" constraints are saved by the backend, but the scheduler does not read them yet.
+- The "Respect ground blackout dates", "Keep a reserve day" and "No morning match after a night match" constraints are saved by the backend, but the scheduler does not read them yet.
 

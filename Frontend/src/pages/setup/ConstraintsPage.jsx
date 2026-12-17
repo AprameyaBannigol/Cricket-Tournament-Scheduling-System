@@ -124,7 +124,9 @@ export function SchedulingConstraintsForm({ initial, status, context, toolbar, e
             <div className="stack-sm">
               <RuleCheckbox checked={rules.noBackToBackNightMorning} onChange={(value) => set('noBackToBackNightMorning', value)}
                 title="No morning match after a night match">
-                A team that played under lights is not scheduled the next morning.
+                {live
+                  ? 'Saved with the constraints. The scheduler does not apply this rule yet.'
+                  : 'A team that played under lights is not scheduled the next morning.'}
               </RuleCheckbox>
               <RuleCheckbox checked={rules.umpireClashPrevention} onChange={(value) => set('umpireClashPrevention', value)}
                 title="Respect officials’ unavailable dates">

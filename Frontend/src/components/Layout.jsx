@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import {
-  BarChart3, CalendarCheck, CalendarDays, ClipboardList, Clock3, Flag, GitBranch, LayoutDashboard,
+  BarChart3, CalendarCheck, CalendarDays, ClipboardList, Clock3, CloudSun, Flag, GitBranch, LayoutDashboard,
   ListOrdered, LogIn, LogOut, MapPin, Menu, Route, Settings, ShieldCheck, SlidersHorizontal,
   Sparkles, Trophy, TriangleAlert, UserRound, Users, X,
 } from 'lucide-react'
@@ -34,6 +34,7 @@ const navGroups = [
     links: [
       { to: '/schedule/generate', label: 'Generate schedule', icon: Sparkles, roles: ORGANIZERS },
       { to: '/schedule', label: 'Fixtures', icon: CalendarDays },
+      { to: '/weather', label: 'Match weather', icon: CloudSun, only: 'live' },
       { to: '/versions', label: 'Schedule versions', icon: GitBranch },
       { to: '/results', label: 'Match results', icon: Flag, roles: ['ADMIN', 'ORGANIZER', 'TEAM_MANAGER'] },
       { to: '/schedule/conflicts', label: 'Conflicts', icon: TriangleAlert, only: 'demo' },

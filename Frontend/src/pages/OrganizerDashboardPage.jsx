@@ -2,14 +2,11 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, RefreshCw, Trophy } from 'lucide-react'
 import { organizerApi } from '../api/organizer'
+import { scheduleWorkspacePath as scoped } from '../api/schedules'
 import {
   Badge, EmptyState, LoadingState, Notice, PageHeader, Panel, ProgressBar, ScoreCell, Scoreboard,
 } from '../components/ui'
 import { formatDateRange, formatDateTime, plural } from '../utils/format'
-
-function scoped(path, id) {
-  return `${path}?tournament=${id}`
-}
 
 // Links for one tournament, grouped by the stage of the tournament they belong to.
 function TournamentLinks({ id }) {

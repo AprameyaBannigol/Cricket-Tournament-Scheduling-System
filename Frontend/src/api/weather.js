@@ -1,7 +1,5 @@
 import { requestJson } from './client.js'
-import { tournamentIdPath, tournamentsPath } from './tournaments.js'
-
-const base = (id) => `${tournamentsPath}/${tournamentIdPath(id)}`
+import { tournamentIdPath, tournamentPath as base } from './tournaments.js'
 
 // Forecasts come from the backend, which calls Open-Meteo and caches results per stadium.
 export const weatherApi = {

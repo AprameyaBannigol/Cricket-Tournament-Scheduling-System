@@ -1,7 +1,6 @@
 import { requestJson } from './client.js'
-import { tournamentIdPath, tournamentsPath } from './tournaments.js'
+import { tournamentIdPath, tournamentPath } from './tournaments.js'
 
-const tournamentPath = (id) => `${tournamentsPath}/${tournamentIdPath(id)}`
 const schedulesPath = (id) => `${tournamentPath(id)}/schedules`
 const travelPath = (id) => `${tournamentPath(id)}/venue-travel-times`
 

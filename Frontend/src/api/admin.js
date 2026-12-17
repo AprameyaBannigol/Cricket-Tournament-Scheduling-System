@@ -12,6 +12,29 @@ export const adminApi = {
       method: 'PUT', body: { roles },
     })
   },
+  setEnabled(userId, enabled) {
+    return requestJson(`/api/admin/accounts/${encodeURIComponent(userId)}/enabled`, {
+      method: 'PUT', body: { enabled },
+    })
+  },
+  resetPassword(userId, password) {
+    return requestJson(`/api/admin/accounts/${encodeURIComponent(userId)}/password`, {
+      method: 'PUT', body: { password },
+    })
+  },
+  deleteAccount(userId) {
+    return requestJson(`/api/admin/accounts/${encodeURIComponent(userId)}`, { method: 'DELETE' })
+  },
+  unassignTournament(userId, tournamentId) {
+    return requestJson(`/api/admin/accounts/${encodeURIComponent(userId)}/tournaments/${encodeURIComponent(tournamentId)}`, {
+      method: 'DELETE',
+    })
+  },
+  unassignTeam(userId, teamId) {
+    return requestJson(`/api/admin/accounts/${encodeURIComponent(userId)}/teams/${encodeURIComponent(teamId)}`, {
+      method: 'DELETE',
+    })
+  },
   assignOrganizer(userId, tournamentId) {
     return requestJson('/api/admin/accounts/organizer-assignment', {
       method: 'POST', body: { userId: Number(userId), tournamentId: Number(tournamentId) },
