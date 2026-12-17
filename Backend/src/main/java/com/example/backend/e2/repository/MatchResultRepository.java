@@ -11,7 +11,6 @@ import com.example.backend.e2.entity.MatchResult;
 
 public interface MatchResultRepository extends JpaRepository<MatchResult, Long> {
 
-    Optional<MatchResult> findByMatch_MatchId(Long matchId);
     Optional<MatchResult> findByFixture_FixtureId(Long fixtureId);
 
     @EntityGraph(attributePaths = {"fixture", "fixture.team1", "fixture.team2", "winnerTeam"})

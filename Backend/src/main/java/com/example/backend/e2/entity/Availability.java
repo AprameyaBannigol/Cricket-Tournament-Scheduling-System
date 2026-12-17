@@ -49,14 +49,6 @@ public class Availability {
     public Availability() {
     }
 
-    public Long getAvailabilityId() {
-        return availabilityId;
-    }
-
-    public void setAvailabilityId(Long availabilityId) {
-        this.availabilityId = availabilityId;
-    }
-
     public Team getTeam() {
         return team;
     }

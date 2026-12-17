@@ -2,7 +2,6 @@ package com.example.backend.service;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.LocalTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -237,6 +236,7 @@ public class ConstraintValidationService {
             errors.add("Not every generated fixture is scheduled exactly once");
         }
         validateResourceConflicts(input, schedule, errors);
+        validateDailyLimits(input.constraints(), schedule, errors);
         return List.copyOf(errors);
     }
 
@@ -260,6 +260,11 @@ public class ConstraintValidationService {
         if (constraints.minimumTravelMinutes() != null
                 && constraints.minimumTravelMinutes() < 0) {
             errors.add(conflict("INVALID_INPUT", "Minimum travel minutes must not be negative"));
+        }
+        if ((constraints.maxMatchesPerTeamPerDay() != null && constraints.maxMatchesPerTeamPerDay() < 1)
+                || (constraints.maxMatchesPerStadiumPerDay() != null
+                    && constraints.maxMatchesPerStadiumPerDay() < 1)) {
+            errors.add(conflict("INVALID_INPUT", "Daily match limits must be at least 1"));
         }
         if (constraints.venueTravelTimes() == null) {
             errors.add(conflict("INVALID_INPUT", "Venue travel-time data is required"));
@@ -366,6 +371,35 @@ public class ConstraintValidationService {
                     }
                 }
             }
+        }
+    }
+
+    // Checks the optional per-day match limits for each team and each stadium.
+    private void validateDailyLimits(
+            SchedulingConstraintsDTO constraints,
+            List<ScheduledMatchDTO> schedule,
+            List<String> errors) {
+        Map<String, Integer> teamDays = new HashMap<>();
+        Map<String, Integer> stadiumDays = new HashMap<>();
+        for (ScheduledMatchDTO match : schedule) {
+            if (match.fixture() == null || match.startTime() == null) {
+                continue;
+            }
+            LocalDate day = match.startTime().toLocalDate();
+            teamDays.merge(match.fixture().team1Id() + "@" + day, 1, Integer::sum);
+            teamDays.merge(match.fixture().team2Id() + "@" + day, 1, Integer::sum);
+            if (match.stadiumId() != null) {
+                stadiumDays.merge(match.stadiumId() + "@" + day, 1, Integer::sum);
+            }
+        }
+        Integer teamLimit = constraints.maxMatchesPerTeamPerDay();
+        if (teamLimit != null && teamDays.values().stream().anyMatch(count -> count > teamLimit)) {
+            errors.add("A team plays more matches in a day than the configured limit");
+        }
+        Integer stadiumLimit = constraints.maxMatchesPerStadiumPerDay();
+        if (stadiumLimit != null
+                && stadiumDays.values().stream().anyMatch(count -> count > stadiumLimit)) {
+            errors.add("A stadium hosts more matches in a day than the configured limit");
         }
     }
 

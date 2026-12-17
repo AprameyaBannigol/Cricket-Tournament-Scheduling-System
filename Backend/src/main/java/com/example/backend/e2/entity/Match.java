@@ -100,10 +100,6 @@ public class Match {
         return pitchNumber;
     }
 
-    public void setPitchNumber(Integer pitchNumber) {
-        this.pitchNumber = pitchNumber;
-    }
-
     public String getMatchStatus() {
         return matchStatus;
     }

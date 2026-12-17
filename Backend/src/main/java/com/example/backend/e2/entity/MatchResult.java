@@ -48,16 +48,16 @@ public class MatchResult {
     @Column(name = "remarks", length = 1000)
     private String remarks;
 
-    @Column(name = "team1_score", nullable = false)
+    @Column(name = "team1_score")
     private Integer team1Score;
 
-    @Column(name = "team1_overs", nullable = false)
+    @Column(name = "team1_overs")
     private BigDecimal team1Overs;
 
-    @Column(name = "team2_score", nullable = false)
+    @Column(name = "team2_score")
     private Integer team2Score;
 
-    @Column(name = "team2_overs", nullable = false)
+    @Column(name = "team2_overs")
     private BigDecimal team2Overs;
 
     @ManyToOne(fetch = FetchType.LAZY)
@@ -72,10 +72,6 @@ public class MatchResult {
 
     public Long getResultId() {
         return resultId;
-    }
-
-    public void setResultId(Long resultId) {
-        this.resultId = resultId;
     }
 
     public Fixture getFixture() { return fixture; }

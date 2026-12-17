@@ -40,14 +40,6 @@ public class VenueTravelTime {
     public VenueTravelTime() {
     }
 
-    public Long getTravelId() {
-        return travelId;
-    }
-
-    public void setTravelId(Long travelId) {
-        this.travelId = travelId;
-    }
-
     public Stadium getFromStadium() {
         return fromStadium;
     }

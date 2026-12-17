@@ -40,6 +40,7 @@ import com.example.backend.e2.repository.TeamRepository;
 import com.example.backend.e2.repository.TournamentRepository;
 
 import jakarta.persistence.EntityManager;
+import com.example.backend.TestData;
 
 @SpringBootTest
 @Transactional
@@ -164,20 +165,11 @@ class SchedulePersistenceDatabaseIntegrationTest {
     }
 
     private Team team(String name) {
-        Team team = new Team();
-        team.setTournament(tournament);
-        team.setTeamName(name);
-        team.setStatus("ACTIVE");
-        return teams.save(team);
+        return teams.save(TestData.team(tournament, name));
     }
 
     private Official official(String name, String role) {
-        Official official = new Official();
-        official.setTournament(tournament);
-        official.setName(name);
-        official.setRole(role);
-        official.setStatus("ACTIVE");
-        return officials.save(official);
+        return officials.save(TestData.official(tournament, name, role));
     }
 
     private ScheduledMatchDTO match(Team firstTeam, Team secondTeam, List<Long> ids) {

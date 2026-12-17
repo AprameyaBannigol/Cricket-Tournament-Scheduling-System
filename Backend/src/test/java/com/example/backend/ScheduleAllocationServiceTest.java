@@ -252,6 +252,85 @@ class ScheduleAllocationServiceTest {
         assertTrue(errors.stream().anyMatch(error -> error.contains("invalid duration")));
     }
 
+    @Test
+    void respectsMaximumMatchesPerStadiumPerDay() {
+        TournamentSchedulingInputDTO crowded = withDailyLimits(input(
+            4, dates(3), List.of(LocalTime.of(10, 0), LocalTime.of(12, 0)),
+            0, false, 0, List.of(), defaultOfficials(4, dates(3), allRounds(4))
+        ), null, 1);
+        assertEquals(Status.NO_FEASIBLE_SCHEDULE, service().generateSchedule(crowded).status());
+
+        TournamentSchedulingInputDTO spread = withDailyLimits(input(
+            4, dates(6), List.of(LocalTime.of(10, 0), LocalTime.of(12, 0)),
+            0, false, 0, List.of(), defaultOfficials(4, dates(6), allRounds(4))
+        ), null, 1);
+        CompleteSchedulingResult result = service().generateSchedule(spread);
+
+        assertEquals(Status.SCHEDULE_GENERATED, result.status());
+        assertEquals(6, result.matches().stream()
+            .map(match -> match.startTime().toLocalDate()).distinct().count());
+    }
+
+    @Test
+    void respectsMaximumMatchesPerTeamPerDay() {
+        List<LocalTime> slots = List.of(LocalTime.of(10, 0), LocalTime.of(12, 0), LocalTime.of(14, 0));
+        TournamentSchedulingInputDTO unlimited = input(
+            3, dates(1), slots, 0, false, 0, List.of(), defaultOfficials(3, dates(1), allRounds(3)));
+        assertEquals(Status.SCHEDULE_GENERATED, service().generateSchedule(unlimited).status());
+
+        CompleteSchedulingResult limited = service().generateSchedule(
+            withDailyLimits(unlimited, 1, null));
+        assertEquals(Status.NO_FEASIBLE_SCHEDULE, limited.status());
+        assertTrue(limited.matches().isEmpty());
+    }
+
+    @Test
+    void independentValidatorDetectsDailyLimitBreach() {
+        TournamentSchedulingInputDTO request = input(
+            4, dates(3), List.of(LocalTime.of(10, 0), LocalTime.of(12, 0)),
+            0, false, 0, List.of(), defaultOfficials(4, dates(3), allRounds(4)));
+        CompleteSchedulingResult result = service().generateSchedule(request);
+
+        List<String> errors = validator.validateSchedule(
+            withDailyLimits(request, null, 1),
+            result.matches().stream().map(ScheduledMatchDTO::fixture).toList(),
+            result.matches());
+
+        assertTrue(errors.contains("A stadium hosts more matches in a day than the configured limit"));
+    }
+
+    @Test
+    void spreadsOfficialDutiesInsteadOfReusingTheScarcestOfficial() {
+        // Six officials for 6 matches x 1 duty (this helper needs one official per match): 1 each.
+        // Official 1 is free on fewer days, which used to make the search prefer them for every match.
+        List<OfficialDTO> officials = new ArrayList<>(defaultOfficials(6, dates(6), allRounds(4)));
+        officials.set(0, new OfficialDTO(1L, "Official 1",
+            dates(6).subList(3, 6).stream().map(date -> window(date, "08:00", "20:00")).toList(),
+            allRounds(4)));
+        CompleteSchedulingResult result = service().generateSchedule(withDailyLimits(input(
+            4, dates(6), List.of(LocalTime.of(10, 0), LocalTime.of(12, 0)),
+            0, false, 0, List.of(), officials), null, 1));
+
+        assertEquals(Status.SCHEDULE_GENERATED, result.status());
+        java.util.Map<Long, Long> duties = result.matches().stream()
+            .flatMap(match -> match.officialIds().stream())
+            .collect(java.util.stream.Collectors.groupingBy(id -> id, java.util.stream.Collectors.counting()));
+        assertEquals(6, duties.size(), duties.toString());
+        assertTrue(duties.values().stream().allMatch(count -> count == 1), duties.toString());
+    }
+
+    private TournamentSchedulingInputDTO withDailyLimits(
+            TournamentSchedulingInputDTO input, Integer perTeam, Integer perStadium) {
+        SchedulingConstraintsDTO c = input.constraints();
+        return new TournamentSchedulingInputDTO(
+            input.tournamentId(), input.tournamentName(), input.startDate(), input.endDate(),
+            input.timeZone(), input.teams(), input.stadiums(), input.officials(),
+            input.matchDurationMinutes(), input.availableTimeSlots(), input.bufferMinutes(),
+            input.officialsRequiredPerMatch(),
+            new SchedulingConstraintsDTO(c.minimumRecoveryMinutes(), c.travelConstraintEnabled(),
+                c.minimumTravelMinutes(), c.venueTravelTimes(), perTeam, perStadium));
+    }
+
     private ScheduleAllocationService service() {
         return new ScheduleAllocationService(
             new FixtureGenerationService(), validator, searchProperties);

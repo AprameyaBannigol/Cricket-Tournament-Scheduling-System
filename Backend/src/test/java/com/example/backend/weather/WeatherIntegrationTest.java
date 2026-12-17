@@ -39,6 +39,7 @@ import com.example.backend.e2.repository.TournamentRepository;
 import com.example.backend.security.AppRole;
 import com.example.backend.security.AppUser;
 import com.example.backend.security.AppUserRepository;
+import com.example.backend.TestData;
 
 // Runs with the real security filter chain; only the outbound weather provider is replaced.
 @SpringBootTest(properties = {
@@ -191,11 +192,7 @@ class WeatherIntegrationTest {
     }
 
     private Team team(String name) {
-        Team team = new Team();
-        team.setTournament(cup);
-        team.setTeamName(name);
-        team.setStatus("ACTIVE");
-        return teams.save(team);
+        return teams.save(TestData.team(cup, name));
     }
 
     private String base() {

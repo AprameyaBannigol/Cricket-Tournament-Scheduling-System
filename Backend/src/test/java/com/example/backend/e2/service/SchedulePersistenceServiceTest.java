@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -54,6 +56,7 @@ class SchedulePersistenceServiceTest {
     @Mock private FixtureRepository fixtures;
     @Mock private MatchRepository matches;
     @Mock private MatchOfficialRepository assignments;
+    @Mock private jakarta.persistence.EntityManager entityManager;
 
     @InjectMocks private SchedulePersistenceService service;
 
@@ -64,6 +67,7 @@ class SchedulePersistenceServiceTest {
         var start = LocalDateTime.of(2026, 12, 1, 9, 0);
         match = new ScheduledMatchDTO(new MatchFixture(1, 1, 10L, "A", 20L, "B"),
             start, start.plusHours(3), 30L, "Ground", List.of(40L, 41L, 42L));
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "entityManager", entityManager);
     }
 
     @Test
@@ -99,21 +103,23 @@ class SchedulePersistenceServiceTest {
     @Test
     void rejectsBlankOfficialRole() {
         stubTournamentResources(List.of(official(40L, "  ")));
-        when(fixtures.findByPair(2L, 1, 10L, 20L)).thenReturn(Optional.of(new Fixture()));
+        when(fixtures.findAllByTournament_TournamentId(2L)).thenReturn(List.of(fixture(1, 20L, 10L)));
 
         assertThrows(IllegalArgumentException.class,
             () -> service.saveSchedule(2L, "v1", result(List.of(match), List.of())));
         verify(matches).save(any());
-        verifyNoInteractions(assignments);
+        verify(fixtures, never()).insertPendingIfAbsent(any(), anyInt(), anyInt(), any(), any());
+        verifyNoInteractions(assignments, entityManager);
     }
 
     @Test
     void reusesWinningFixtureWhenConcurrentInsertDidNothing() {
         stubTournamentResources(List.of(official(40L, "UMPIRE"), official(41L, "SCORER"),
             official(42L, "UMPIRE")));
-        Fixture winningFixture = new Fixture();
-        when(fixtures.findByPair(2L, 1, 10L, 20L))
-            .thenReturn(Optional.empty(), Optional.of(winningFixture));
+        Fixture winningFixture = fixture(1, 10L, 20L);
+        // The first read misses; the insert loses a race (0 rows); the second read finds the winner.
+        when(fixtures.findAllByTournament_TournamentId(2L))
+            .thenReturn(List.of(), List.of(winningFixture));
         when(fixtures.insertPendingIfAbsent(2L, 1, 1, 10L, 20L)).thenReturn(0);
         when(versions.saveAndFlush(any())).thenAnswer(invocation -> {
             ScheduleVersion version = invocation.getArgument(0);
@@ -130,7 +136,7 @@ class SchedulePersistenceServiceTest {
         assertEquals(50L, service.saveSchedule(2L, "v1", result(List.of(match), List.of())));
 
         var captor = ArgumentCaptor.forClass(MatchOfficial.class);
-        verify(assignments, times(3)).save(captor.capture());
+        verify(entityManager, times(3)).persist(captor.capture());
         assertEquals(List.of("UMPIRE", "SCORER", "UMPIRE"),
             captor.getAllValues().stream().map(MatchOfficial::getAssignedRole).toList());
     }
@@ -146,6 +152,18 @@ class SchedulePersistenceServiceTest {
         stadium.setStadiumId(30L);
         when(stadiums.findAllByTournament_TournamentId(2L)).thenReturn(List.of(stadium));
         when(officials.findAllByTournament_TournamentId(2L)).thenReturn(assignedOfficials);
+    }
+
+    private Fixture fixture(int round, Long firstTeamId, Long secondTeamId) {
+        Team first = new Team();
+        first.setTeamId(firstTeamId);
+        Team second = new Team();
+        second.setTeamId(secondTeamId);
+        Fixture fixture = new Fixture();
+        fixture.setRoundNumber(round);
+        fixture.setTeam1(first);
+        fixture.setTeam2(second);
+        return fixture;
     }
 
     private Official official(Long id, String role) {

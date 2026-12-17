@@ -191,7 +191,9 @@ public class TournamentSchedulingDataLoader {
             constraints.getMinimumRecoveryMinutes(),
             constraints.getTravelConstraintEnabled(),
             constraints.getMinimumTravelMinutes(),
-            travelTimes
+            travelTimes,
+            constraints.getMaxMatchesPerTeamPerDay(),
+            constraints.getMaxMatchesPerStadiumPerDay()
         );
 
         return new TournamentSchedulingInputDTO(

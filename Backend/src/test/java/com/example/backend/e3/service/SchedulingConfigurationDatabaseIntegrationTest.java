@@ -21,15 +21,13 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.security.test.context.support.WithMockUser;
 
 import com.example.backend.dto.AvailabilityDTO;
-import com.example.backend.e2.entity.Official;
-import com.example.backend.e2.entity.Stadium;
-import com.example.backend.e2.entity.Team;
 import com.example.backend.e2.entity.Tournament;
 import com.example.backend.e2.repository.OfficialRepository;
 import com.example.backend.e2.repository.StadiumRepository;
 import com.example.backend.e2.repository.TeamRepository;
 import com.example.backend.e2.repository.TournamentRepository;
 import com.example.backend.e2.service.TournamentSchedulingDataLoader;
+import com.example.backend.TestData;
 
 @SpringBootTest(properties = {
     "spring.datasource.url=jdbc:h2:mem:batch3;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
@@ -138,35 +136,19 @@ class SchedulingConfigurationDatabaseIntegrationTest {
     }
 
     private Tournament tournament(String name) {
-        Tournament tournament = new Tournament();
-        tournament.setName(name);
-        tournament.setStartDate(DATE);
-        tournament.setEndDate(DATE);
-        return tournaments.save(tournament);
+        return tournaments.save(TestData.tournament(name, DATE, DATE));
     }
 
     private Long stadium(Tournament cup) {
-        Stadium stadium = new Stadium();
-        stadium.setTournament(cup);
-        stadium.setName("Ground");
-        stadium.setAvailabilityStatus("AVAILABLE");
-        return stadiums.save(stadium).getStadiumId();
+        return stadiums.save(TestData.stadium(cup, "Ground")).getStadiumId();
     }
 
     private Long official(Tournament cup) {
-        Official official = new Official();
-        official.setTournament(cup);
-        official.setName("Umpire");
-        official.setStatus("ACTIVE");
-        return officials.save(official).getOfficialId();
+        return officials.save(TestData.official(cup, "Umpire", null)).getOfficialId();
     }
 
     private Long team(Tournament cup) {
-        Team team = new Team();
-        team.setTournament(cup);
-        team.setTeamName("Team");
-        team.setStatus("ACTIVE");
-        return teams.save(team).getTeamId();
+        return teams.save(TestData.team(cup, "Team")).getTeamId();
     }
 
     private static String windows(String... entries) {

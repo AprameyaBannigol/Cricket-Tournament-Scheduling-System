@@ -62,14 +62,6 @@ public class SchedulingConflict {
     public SchedulingConflict() {
     }
 
-    public Long getConflictId() {
-        return conflictId;
-    }
-
-    public void setConflictId(Long conflictId) {
-        this.conflictId = conflictId;
-    }
-
     public ScheduleVersion getScheduleVersion() {
         return scheduleVersion;
     }
@@ -94,43 +86,7 @@ public class SchedulingConflict {
         this.match = match;
     }
 
-    public String getConflictCode() {
-        return conflictCode;
-    }
-
-    public void setConflictCode(String conflictCode) {
-        this.conflictCode = conflictCode;
-    }
-
-    public String getSeverity() {
-        return severity;
-    }
-
-    public void setSeverity(String severity) {
-        this.severity = severity;
-    }
-
     public String getMessage() {
         return message;
-    }
-
-    public void setMessage(String message) {
-        this.message = message;
-    }
-
-    public String getSuggestion() {
-        return suggestion;
-    }
-
-    public void setSuggestion(String suggestion) {
-        this.suggestion = suggestion;
-    }
-
-    public Boolean getResolved() {
-        return resolved;
-    }
-
-    public void setResolved(Boolean resolved) {
-        this.resolved = resolved;
     }
 }
