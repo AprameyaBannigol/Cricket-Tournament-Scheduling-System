@@ -9,6 +9,7 @@ import { Badge, EmptyState, Field, Modal, Notice, PageHeader, Panel, StatusBadge
 const blankGround = {
   name: '', shortName: '', type: 'Natural Turf', capacity: '5000', pitches: 1, curator: '',
   floodlights: true, availabilityStatus: 'available', availability: '09:00–18:00', blackoutDates: '',
+  latitude: '', longitude: '',
 }
 
 export default function StadiumRegistrationPage() {
@@ -161,6 +162,19 @@ function StadiumsView({ demo = false, activeTournament, selector, records: stadi
                   Has floodlights (night matches allowed)
                 </label>
               </div>
+              {!demo && (
+                <>
+                  <Field label="Latitude" hint="Optional, e.g. 15.8497">
+                    <input type="number" step="any" min="-90" max="90" inputMode="decimal" value={form.latitude ?? ''}
+                      onChange={(event) => setForm({ ...form, latitude: event.target.value })} />
+                  </Field>
+                  <Field label="Longitude" hint="Optional, e.g. 74.4977">
+                    <input type="number" step="any" min="-180" max="180" inputMode="decimal" value={form.longitude ?? ''}
+                      onChange={(event) => setForm({ ...form, longitude: event.target.value })} />
+                  </Field>
+                  <p className="field-hint form-wide">Add both latitude and longitude to show weather forecasts for this ground.</p>
+                </>
+              )}
               {demo && (
                 <>
                   <Field label="Playing hours" hint="e.g. 09:00–18:00">

@@ -4,12 +4,9 @@ import { RefreshCw, Trophy } from 'lucide-react'
 import { listTournaments } from '../api/tournaments'
 import { matchResultsApi } from '../api/matchResults'
 import { statisticsApi } from '../api/statistics'
+import { scheduleWorkspacePath as scoped } from '../api/schedules'
 import { Badge, EmptyState, LoadingState, Notice, PageHeader, Panel, ScoreCell, Scoreboard } from '../components/ui'
 import { formatDateRange, formatDateTime, humanize } from '../utils/format'
-
-function scoped(path, id) {
-  return `${path}?tournament=${id}`
-}
 
 function TournamentCard({ item }) {
   const { tournament, matches, standings } = item
@@ -52,7 +49,9 @@ function TournamentCard({ item }) {
                   <span>
                     <strong>{match.team1} v {match.team2}</strong>
                     <span className="cell-sub num">
-                      {match.result.team1Score}/{match.result.team1Wickets} v {match.result.team2Score}/{match.result.team2Wickets}, {formatDateTime(match.startTime)}
+                      {(match.result.team1Score != null || match.result.team2Score != null)
+                        && `${score(match.result.team1Score, match.result.team1Wickets)} v ${score(match.result.team2Score, match.result.team2Wickets)}, `}
+                      {formatDateTime(match.startTime)}
                     </span>
                   </span>
                   <Badge>{humanize(match.result.resultType)}</Badge>
@@ -149,4 +148,9 @@ export default function ViewerDashboardPage() {
       )}
     </>
   )
+}
+
+// One side of a score line; a team that did not bat shows a dash.
+function score(runs, wickets) {
+  return runs == null ? '–' : `${runs}/${wickets}`
 }

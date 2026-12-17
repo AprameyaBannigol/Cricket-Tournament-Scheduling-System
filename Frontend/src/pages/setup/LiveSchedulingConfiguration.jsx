@@ -7,6 +7,7 @@ import {
 } from '../../api/schedulingConfiguration'
 import { teamApi, stadiumApi, officialApi } from '../../api/tournamentResources'
 import { useApiResource } from '../../api/useApiResource'
+import { scheduleWorkspacePath as scoped } from '../../api/schedules'
 import { LiveTournamentSelection } from '../../components/LiveTournamentResources'
 import TournamentRequestStatus from '../../components/TournamentRequestStatus'
 import useSchedulingConfigurationSave from '../../components/useSchedulingConfigurationSave'
@@ -14,8 +15,6 @@ import { EmptyState, Field, Notice, PageHeader, Panel } from '../../components/u
 import { MatchConfigurationForm } from './MatchConfigPage'
 import { AvailabilityConfigurationForm } from './AvailabilityConfigPage'
 import { SchedulingConstraintsForm } from './ConstraintsPage'
-
-const scoped = (path, id) => `${path}?tournament=${id}`
 
 // Turns a saved match configuration (from the API) into form values.
 function matchFormValues(dto) {

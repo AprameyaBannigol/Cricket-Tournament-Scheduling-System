@@ -24,6 +24,7 @@ import StandingsPage from './pages/StandingsPage'
 import LiveStandingsPage from './pages/LiveStandingsPage'
 import AnalyticsPage from './pages/Analytics'
 import LiveAnalyticsPage from './pages/LiveAnalyticsPage'
+import LiveWeatherPage from './pages/LiveWeatherPage'
 import SettingsPage from './pages/Settings'
 
 import TournamentDetailsPage, { EditTournamentPage } from './pages/setup/TournamentDetailsPage'
@@ -100,6 +101,7 @@ export default function App({ demo = false }) {
           <Route path="/viewer" element={<RequireRoles roles={['VIEWER']}><ViewerDashboardPage /></RequireRoles>} />
           <Route path="/tournaments/:id/edit" element={<RequireRoles roles={ORGANIZERS}><EditTournamentPage /></RequireRoles>} />
           <Route path="/setup/travel-times" element={<RequireRoles roles={ORGANIZERS}><VenueTravelTimesPage /></RequireRoles>} />
+          <Route path="/weather" element={<LiveWeatherPage />} />
         </>}
 
         <Route path="/tournaments" element={pick(<DemoTournamentsPage />, <TournamentsPage />)} />
