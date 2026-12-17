@@ -1,6 +1,8 @@
 package com.example.backend.e2.service;
 
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -8,7 +10,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.example.backend.e2.dto.MatchResultRequest;
@@ -27,6 +32,8 @@ import com.example.backend.e2.repository.TournamentRepository;
 
 import jakarta.persistence.EntityNotFoundException;
 
+import static com.example.backend.e2.service.TournamentSchedulingDataLoader.TOURNAMENT_TIME_ZONE;
+
 @Service
 public class MatchResultService {
     private static final Set<String> TYPES = Set.of("COMPLETED", "TIED", "ABANDONED", "NO_RESULT");
@@ -35,10 +42,19 @@ public class MatchResultService {
     private final MatchRepository matches;
     private final MatchResultRepository results;
     private final MatchConfigurationRepository configurations;
+    private final Clock clock;
 
+    @Autowired
     public MatchResultService(TournamentRepository tournaments, FixtureRepository fixtures,
             MatchRepository matches, MatchResultRepository results,
             MatchConfigurationRepository configurations) {
+        this(tournaments, fixtures, matches, results, configurations, Clock.system(TOURNAMENT_TIME_ZONE));
+    }
+
+    MatchResultService(TournamentRepository tournaments, FixtureRepository fixtures,
+            MatchRepository matches, MatchResultRepository results,
+            MatchConfigurationRepository configurations, Clock clock) {
+        this.clock = clock;
         this.tournaments = tournaments;
         this.fixtures = fixtures;
         this.matches = matches;
@@ -77,13 +93,20 @@ public class MatchResultService {
             .orElseThrow(() -> new EntityNotFoundException("Scheduled match not found"));
         String type = request.resultType().trim().toUpperCase(Locale.ROOT);
         if (!TYPES.contains(type)) throw new IllegalArgumentException("Unsupported result type");
+        if (!resultOpen(match)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Results can be entered once the match has started.");
+        }
+        boolean played = type.equals("COMPLETED") || type.equals("TIED");
+        boolean team1Batted = innings(request.team1Score(), request.team1Wickets(), request.team1Overs(), played, "first");
+        boolean team2Batted = innings(request.team2Score(), request.team2Wickets(), request.team2Overs(), played, "second");
         int oversLimit = configurations.findByTournament_TournamentId(tournamentId)
             .map(configuration -> configuration.getOversPerInnings())
             .orElseThrow(() -> new IllegalArgumentException(
                 "Save the tournament match configuration before entering results"));
-        validateOvers(request.team1Overs(), oversLimit);
-        validateOvers(request.team2Overs(), oversLimit);
-        if (request.team1Wickets() > 10 || request.team2Wickets() > 10)
+        if (team1Batted) validateOvers(request.team1Overs(), oversLimit);
+        if (team2Batted) validateOvers(request.team2Overs(), oversLimit);
+        if ((team1Batted && request.team1Wickets() > 10) || (team2Batted && request.team2Wickets() > 10))
             throw new IllegalArgumentException("Wickets must be from 0 to 10");
         Team winner = null;
         Integer margin = null;
@@ -95,7 +118,7 @@ public class MatchResultService {
         } else if (type.equals("TIED") && !request.team1Score().equals(request.team2Score())) {
             throw new IllegalArgumentException("A tied result requires equal scores");
         }
-        if ((type.equals("COMPLETED") || type.equals("TIED"))
+        if (played
                 && (oversToBalls(request.team1Overs()) == 0 || oversToBalls(request.team2Overs()) == 0)) {
             throw new IllegalArgumentException("Completed and tied innings must include at least one legal ball");
         }
@@ -104,16 +127,34 @@ public class MatchResultService {
         result.setMatch(match);
         result.setTeam1Score(request.team1Score());
         result.setTeam1Wickets(request.team1Wickets());
-        result.setTeam1Overs(overs(request.team1Overs()));
+        result.setTeam1Overs(team1Batted ? overs(request.team1Overs()) : null);
         result.setTeam2Score(request.team2Score());
         result.setTeam2Wickets(request.team2Wickets());
-        result.setTeam2Overs(overs(request.team2Overs()));
+        result.setTeam2Overs(team2Batted ? overs(request.team2Overs()) : null);
         result.setWinnerTeam(winner);
         result.setWinningMargin(margin);
         result.setResultType(type);
         result.setRemarks(request.remarks());
         results.saveAndFlush(result);
         return map(match);
+    }
+
+    // A result may be entered once the scheduled start (tournament local time) has passed.
+    private boolean resultOpen(Match match) {
+        return match.getStartTime() != null && !match.getStartTime().isAfter(LocalDateTime.now(clock));
+    }
+
+    // One team's innings is all three of score, wickets and overs, or (when not required) none of them.
+    private static boolean innings(Integer score, Integer wickets, String overs, boolean required, String which) {
+        boolean blankOvers = overs == null || overs.isBlank();
+        if (score == null && wickets == null && blankOvers) {
+            if (required) throw new IllegalArgumentException(
+                "Completed and tied results need runs, wickets and overs for both teams");
+            return false;
+        }
+        if (score == null || wickets == null || blankOvers) throw new IllegalArgumentException(
+            "Give runs, wickets and overs for the " + which + " team, or leave all three empty");
+        return true;
     }
 
     private java.util.Optional<Match> findLatestMatch(Long tournamentId, Fixture fixture) {
@@ -155,8 +196,10 @@ public class MatchResultService {
     private TournamentMatchResult map(Match match, MatchResult row) {
         Fixture fixture = match.getFixture();
         Result result = row == null ? null : new Result(row.getResultId(), row.getResultType(),
-            row.getTeam1Score(), row.getTeam1Wickets(), row.getTeam1Overs().toPlainString(),
-            row.getTeam2Score(), row.getTeam2Wickets(), row.getTeam2Overs().toPlainString(),
+            row.getTeam1Score(), row.getTeam1Wickets(),
+            row.getTeam1Overs() == null ? null : row.getTeam1Overs().toPlainString(),
+            row.getTeam2Score(), row.getTeam2Wickets(),
+            row.getTeam2Overs() == null ? null : row.getTeam2Overs().toPlainString(),
             row.getWinnerTeam() == null ? null : row.getWinnerTeam().getTeamId(),
             row.getWinnerTeam() == null ? null : row.getWinnerTeam().getTeamName(),
             row.getWinningMargin(), row.getRemarks());
@@ -165,6 +208,6 @@ public class MatchResultService {
             match.getMatchId(), version.getVersionId(), version.getVersionName(), fixture.getRoundNumber(),
             fixture.getMatchNumber(), fixture.getTeam1().getTeamName(), fixture.getTeam2().getTeamName(),
             match.getStadium().getStadiumId(), match.getStadium().getName(), match.getStartTime(),
-            match.getEndTime(), result);
+            match.getEndTime(), resultOpen(match), result);
     }
 }

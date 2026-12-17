@@ -28,7 +28,6 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
 import com.example.backend.e2.entity.Fixture;
-import com.example.backend.e2.entity.Official;
 import com.example.backend.e2.entity.Stadium;
 import com.example.backend.e2.entity.Team;
 import com.example.backend.e2.entity.Tournament;
@@ -38,6 +37,7 @@ import com.example.backend.e2.repository.StadiumRepository;
 import com.example.backend.e2.repository.TeamRepository;
 import com.example.backend.e2.repository.TournamentRepository;
 import com.jayway.jsonpath.JsonPath;
+import com.example.backend.TestData;
 
 @SpringBootTest(properties = {
     "spring.datasource.url=jdbc:h2:mem:batch4;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
@@ -193,36 +193,19 @@ class LiveScheduleIntegrationTest {
     }
 
     private Tournament tournament(String name) {
-        Tournament cup = new Tournament();
-        cup.setName(name);
-        cup.setStartDate(DATE);
-        cup.setEndDate(DATE);
-        return tournaments.save(cup);
+        return tournaments.save(TestData.tournament(name, DATE, DATE));
     }
 
     private Team team(Tournament cup, String name) {
-        Team team = new Team();
-        team.setTournament(cup);
-        team.setTeamName(name);
-        team.setStatus("ACTIVE");
-        return teams.save(team);
+        return teams.save(TestData.team(cup, name));
     }
 
     private Stadium stadium(Tournament cup, String name) {
-        Stadium stadium = new Stadium();
-        stadium.setTournament(cup);
-        stadium.setName(name);
-        stadium.setAvailabilityStatus("AVAILABLE");
-        return stadiums.save(stadium);
+        return stadiums.save(TestData.stadium(cup, name));
     }
 
     private Long official(Tournament cup, String name) {
-        Official official = new Official();
-        official.setTournament(cup);
-        official.setName(name);
-        official.setRole("UMPIRE");
-        official.setStatus("ACTIVE");
-        return officials.save(official).getOfficialId();
+        return officials.save(TestData.official(cup, name, "UMPIRE")).getOfficialId();
     }
 
     private static String path(Tournament cup) {

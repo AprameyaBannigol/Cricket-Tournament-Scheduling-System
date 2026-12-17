@@ -2,6 +2,7 @@ package com.example.backend.e2.service;
 
 import java.time.LocalDateTime;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -11,6 +12,9 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
+
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,7 +22,6 @@ import com.example.backend.dto.CompleteSchedulingResult;
 import com.example.backend.dto.MatchFixture;
 import com.example.backend.dto.ScheduledMatchDTO;
 import com.example.backend.e2.dto.SavedSchedule;
-import com.example.backend.e2.dto.ScheduleVersionSummary;
 import com.example.backend.e2.dto.SavedSchedule.OfficialAssignment;
 import com.example.backend.e2.dto.SavedSchedule.SavedMatch;
 import com.example.backend.e2.entity.Fixture;
@@ -49,6 +52,9 @@ public class SchedulePersistenceService {
     private final FixtureRepository fixtures;
     private final MatchRepository matches;
     private final MatchOfficialRepository assignments;
+
+    @PersistenceContext
+    private EntityManager entityManager;
 
     public SchedulePersistenceService(TournamentRepository tournaments, TeamRepository teams,
             StadiumRepository stadiums, OfficialRepository officials, ScheduleVersionRepository versions,
@@ -94,6 +100,7 @@ public class SchedulePersistenceService {
                 .thenComparingLong(match -> Math.min(match.fixture().team1Id(), match.fixture().team2Id()))
                 .thenComparingLong(match -> Math.max(match.fixture().team1Id(), match.fixture().team2Id())))
             .toList();
+        Map<FixtureKey, Fixture> fixturesByPair = resolveFixtures(tournamentId, ordered);
         for (ScheduledMatchDTO scheduled : ordered) {
             MatchFixture pairing = scheduled.fixture();
             if (!tournamentTeams.containsKey(pairing.team1Id())
@@ -106,7 +113,7 @@ public class SchedulePersistenceService {
             }
 
             Match match = new Match();
-            match.setFixture(resolveFixture(tournamentId, pairing));
+            match.setFixture(fixturesByPair.get(FixtureKey.of(pairing)));
             match.setScheduleVersion(version);
             match.setStadium(stadium);
             match.setStartTime(scheduled.startTime());
@@ -128,7 +135,8 @@ public class SchedulePersistenceService {
                 assignment.setMatch(match);
                 assignment.setOfficial(official);
                 assignment.setAssignedRole(role);
-                assignments.save(assignment);
+                // New row with an assigned key: persist directly, as save() would merge and SELECT first.
+                entityManager.persist(assignment);
             }
         }
         assignments.flush();
@@ -153,16 +161,38 @@ public class SchedulePersistenceService {
             });
     }
 
-    // Reuses the tournament's fixture row or inserts it once for this round and team pair.
-    private Fixture resolveFixture(Long tournamentId, MatchFixture pairing) {
-        return fixtures.findByPair(tournamentId, pairing.round(), pairing.team1Id(), pairing.team2Id())
-            .orElseGet(() -> {
+    // Reuses the tournament's fixture rows and inserts each missing round and team pair once.
+    // Reads all fixtures once, inserts the missing ones in the caller's (lock) order, then reads once more:
+    // a fresh READ COMMITTED query sees the winning row after a concurrent insert.
+    private Map<FixtureKey, Fixture> resolveFixtures(Long tournamentId, List<ScheduledMatchDTO> ordered) {
+        Map<FixtureKey, Fixture> existing = fixturesByPair(tournamentId);
+        boolean inserted = false;
+        for (ScheduledMatchDTO scheduled : ordered) {
+            MatchFixture pairing = scheduled.fixture();
+            if (!existing.containsKey(FixtureKey.of(pairing))) {
                 fixtures.insertPendingIfAbsent(tournamentId, pairing.round(), pairing.matchNumber(),
                     pairing.team1Id(), pairing.team2Id());
-                // A fresh READ COMMITTED query sees the winning row after a concurrent insert.
-                return fixtures.findByPair(tournamentId, pairing.round(), pairing.team1Id(), pairing.team2Id())
-                    .orElseThrow(() -> new IllegalStateException("Fixture disappeared during schedule save"));
-            });
+                inserted = true;
+            }
+        }
+        Map<FixtureKey, Fixture> resolved = inserted ? fixturesByPair(tournamentId) : existing;
+        for (ScheduledMatchDTO scheduled : ordered) {
+            if (!resolved.containsKey(FixtureKey.of(scheduled.fixture()))) {
+                throw new IllegalStateException("Fixture disappeared during schedule save");
+            }
+        }
+        return resolved;
+    }
+
+    private Map<FixtureKey, Fixture> fixturesByPair(Long tournamentId) {
+        Map<FixtureKey, Fixture> byPair = new HashMap<>();
+        for (Fixture fixture : fixtures.findAllByTournament_TournamentId(tournamentId)) {
+            long first = fixture.getTeam1().getTeamId();
+            long second = fixture.getTeam2().getTeamId();
+            byPair.put(new FixtureKey(fixture.getRoundNumber(), Math.min(first, second), Math.max(first, second)),
+                fixture);
+        }
+        return byPair;
     }
 
     private static SavedMatch toSavedMatch(Match match, List<MatchOfficial> assignments) {
@@ -223,5 +253,9 @@ public class SchedulePersistenceService {
     }
 
     private record FixtureKey(int round, long firstTeam, long secondTeam) {
+        static FixtureKey of(MatchFixture fixture) {
+            return new FixtureKey(fixture.round(), Math.min(fixture.team1Id(), fixture.team2Id()),
+                Math.max(fixture.team1Id(), fixture.team2Id()));
+        }
     }
 }

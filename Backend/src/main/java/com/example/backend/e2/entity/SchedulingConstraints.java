@@ -65,14 +65,6 @@ public class SchedulingConstraints {
     public SchedulingConstraints() {
     }
 
-    public Long getConstraintId() {
-        return constraintId;
-    }
-
-    public void setConstraintId(Long constraintId) {
-        this.constraintId = constraintId;
-    }
-
     public Tournament getTournament() {
         return tournament;
     }
@@ -119,10 +111,6 @@ public class SchedulingConstraints {
 
     public void setMinimumTravelMinutes(Integer minimumTravelMinutes) {
         this.minimumTravelMinutes = minimumTravelMinutes;
-    }
-
-    public BigDecimal getTravelBufferHours() {
-        return travelBufferHours;
     }
 
     public void setTravelBufferHours(BigDecimal travelBufferHours) {

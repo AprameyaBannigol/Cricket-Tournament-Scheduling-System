@@ -372,7 +372,7 @@ public class ScheduleAllocationService {
             }
 
             List<Candidate> ordered = feasibleForSelected.stream()
-                .sorted(candidateOrder())
+                .sorted(candidateOrder(officialDuties()))
                 .toList();
             for (Candidate candidate : ordered) {
                 if (expired()
@@ -397,6 +397,23 @@ public class ScheduleAllocationService {
 
         // Rejects a candidate that clashes with any match already assigned in the search.
         private boolean isFeasible(Candidate candidate) {
+            Integer teamDailyLimit = input.constraints().maxMatchesPerTeamPerDay();
+            Integer stadiumDailyLimit = input.constraints().maxMatchesPerStadiumPerDay();
+            LocalDate day = candidate.start.toLocalDate();
+            int team1SameDay = 0;
+            int team2SameDay = 0;
+            int stadiumSameDay = 0;
+            for (Candidate previous : assigned.values()) {
+                if (previous.start.toLocalDate().equals(day)) {
+                    if (involves(previous.fixture, candidate.fixture.team1Id())) team1SameDay++;
+                    if (involves(previous.fixture, candidate.fixture.team2Id())) team2SameDay++;
+                    if (previous.stadium.id().equals(candidate.stadium.id())) stadiumSameDay++;
+                }
+            }
+            if ((teamDailyLimit != null && Math.max(team1SameDay, team2SameDay) >= teamDailyLimit)
+                    || (stadiumDailyLimit != null && stadiumSameDay >= stadiumDailyLimit)) {
+                return false;
+            }
             for (Candidate previous : assigned.values()) {
                 if (candidate.stadium.id().equals(previous.stadium.id())
                         && overlaps(candidate.start, candidate.venueEnd(input.bufferMinutes()),
@@ -442,11 +459,14 @@ public class ScheduleAllocationService {
         }
 
         // Orders valid options as a heuristic; feasibility checks still decide what is allowed.
-        private Comparator<Candidate> candidateOrder() {
+        // Officials with the fewest duties so far come first, so work is shared out; scarce
+        // resources then break ties. Order never decides validity: isFeasible does.
+        private Comparator<Candidate> candidateOrder(Map<Long, Integer> duties) {
             return Comparator
-                .comparingLong(this::flexibilityCost)
+                .comparingInt((Candidate candidate) -> busiestOfficial(candidate, duties))
+                .thenComparingInt(candidate -> totalDuties(candidate, duties))
+                .thenComparingLong(this::flexibilityCost)
                 .thenComparingInt(candidate -> stadiumUsage(candidate.stadium.id()))
-                .thenComparingInt(this::assignedOfficialUsage)
                 .thenComparingLong(this::idleGapCost)
                 .thenComparing(candidate -> candidate.start)
                 .thenComparing(candidate -> candidate.stadium.id())
@@ -467,12 +487,23 @@ public class ScheduleAllocationService {
                 .filter(candidate -> candidate.stadium.id().equals(stadiumId)).count();
         }
 
-        private int assignedOfficialUsage(Candidate candidate) {
-            return candidate.officials.stream().mapToInt(official ->
-                (int) assigned.values().stream()
-                    .filter(existing -> existing.officials.stream()
-                        .anyMatch(item -> item.id().equals(official.id())))
-                    .count()).sum();
+        // Duties per official in the matches assigned so far.
+        private Map<Long, Integer> officialDuties() {
+            Map<Long, Integer> duties = new HashMap<>();
+            for (Candidate existing : assigned.values()) {
+                existing.officials.forEach(official -> duties.merge(official.id(), 1, Integer::sum));
+            }
+            return duties;
+        }
+
+        private int busiestOfficial(Candidate candidate, Map<Long, Integer> duties) {
+            return candidate.officials.stream()
+                .mapToInt(official -> duties.getOrDefault(official.id(), 0)).max().orElse(0);
+        }
+
+        private int totalDuties(Candidate candidate, Map<Long, Integer> duties) {
+            return candidate.officials.stream()
+                .mapToInt(official -> duties.getOrDefault(official.id(), 0)).sum();
         }
 
         private long idleGapCost(Candidate candidate) {
@@ -540,6 +571,10 @@ public class ScheduleAllocationService {
             return Math.toIntExact(Duration.between(
                 second.end.atZone(input.timeZone()).toInstant(),
                 first.start.atZone(input.timeZone()).toInstant()).toMinutes());
+        }
+
+        private boolean involves(MatchFixture fixture, Long teamId) {
+            return fixture.team1Id().equals(teamId) || fixture.team2Id().equals(teamId);
         }
 
         private boolean sharesTeam(MatchFixture first, MatchFixture second) {

@@ -68,14 +68,6 @@ public class MatchConfiguration {
     public MatchConfiguration() {
     }
 
-    public Long getConfigurationId() {
-        return configurationId;
-    }
-
-    public void setConfigurationId(Long configurationId) {
-        this.configurationId = configurationId;
-    }
-
     public Tournament getTournament() {
         return tournament;
     }

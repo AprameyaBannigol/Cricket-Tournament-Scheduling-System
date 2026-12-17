@@ -35,6 +35,7 @@ import com.example.backend.e2.repository.StadiumRepository;
 import com.example.backend.e2.repository.TeamRepository;
 import com.example.backend.e2.repository.TournamentRepository;
 import com.example.backend.e2.repository.MatchResultRepository;
+import com.example.backend.TestData;
 
 @SpringBootTest(properties = {
     "spring.datasource.url=jdbc:h2:mem:batch5stats;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
@@ -81,11 +82,11 @@ class MatchResultsAndStatisticsIntegrationTest {
         fourthFixture = fixture(cup, falcons, owls, 4);
         fixture(otherCup, foreign, team(otherCup, "Foreign opponent"), 1);
         configuration(cup, 20);
-        schedule(firstFixture, "First version", "First Ground", LocalDateTime.of(2026, 12, 1, 10, 0));
-        schedule(firstFixture, "Revised version", "Second Ground", LocalDateTime.of(2026, 12, 1, 10, 0));
-        schedule(secondFixture, "First version", "First Ground", LocalDateTime.of(2026, 12, 2, 10, 0));
-        schedule(thirdFixture, "First version", "Third Ground", LocalDateTime.of(2026, 12, 3, 10, 0));
-        schedule(fourthFixture, "First version", "Fourth Ground", LocalDateTime.of(2026, 12, 3, 14, 0));
+        schedule(firstFixture, "First version", "First Ground", LocalDateTime.of(2020, 12, 1, 10, 0));
+        schedule(firstFixture, "Revised version", "Second Ground", LocalDateTime.of(2020, 12, 1, 10, 0));
+        schedule(secondFixture, "First version", "First Ground", LocalDateTime.of(2020, 12, 2, 10, 0));
+        schedule(thirdFixture, "First version", "Third Ground", LocalDateTime.of(2020, 12, 3, 10, 0));
+        schedule(fourthFixture, "First version", "Fourth Ground", LocalDateTime.of(2020, 12, 3, 14, 0));
         base = "/api/tournaments/" + cup.getTournamentId();
     }
 
@@ -140,6 +141,65 @@ class MatchResultsAndStatisticsIntegrationTest {
             .andExpect(status().isOk()).andExpect(jsonPath("$[0].played").value(0));
         mvc.perform(get("/api/tournaments/" + otherCup.getTournamentId() + "/matches/" + firstFixture.getFixtureId() + "/result"))
             .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void abandonedAndNoResultMatchesNeedNoScoresAndStillCountInStandings() throws Exception {
+        mvc.perform(put(resultPath(firstFixture)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"resultType\":\"ABANDONED\",\"remarks\":\"Wet outfield\"}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.result.resultType").value("ABANDONED"))
+            .andExpect(jsonPath("$.result.team1Score").doesNotExist())
+            .andExpect(jsonPath("$.result.team2Overs").doesNotExist());
+        // Rain after one innings: the partial score is kept, the other side has none.
+        mvc.perform(put(resultPath(secondFixture)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"resultType\":\"NO_RESULT\",\"team1Score\":30,\"team1Wickets\":1,\"team1Overs\":\"5.0\"}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.result.team1Score").value(30))
+            .andExpect(jsonPath("$.result.team2Score").doesNotExist());
+        mvc.perform(put(resultPath(thirdFixture)).contentType(MediaType.APPLICATION_JSON)
+                .content(result("COMPLETED", 120, 5, "20.0", 100, 10, "18.0")))
+            .andExpect(status().isOk());
+        mvc.perform(get(base + "/standings")).andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].team").value("Falcons"))
+            .andExpect(jsonPath("$[0].played").value(3))
+            .andExpect(jsonPath("$[0].noResult").value(2))
+            .andExpect(jsonPath("$[0].points").value(2 + 2))
+            .andExpect(jsonPath("$[0].netRunRate").value(1.0))
+            .andExpect(jsonPath("$[1].netRunRate").value(-1.0));
+        mvc.perform(get(base + "/analytics")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.totalRuns").value(220))
+            .andExpect(jsonPath("$.resultDistribution.abandoned").value(1))
+            .andExpect(jsonPath("$.resultDistribution.noResult").value(1));
+    }
+
+    @Test
+    void completedResultsStillNeedBothInningsAndPartialInningsAreRejected() throws Exception {
+        mvc.perform(put(resultPath(firstFixture)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"resultType\":\"COMPLETED\",\"team1Score\":100,\"team1Wickets\":2,\"team1Overs\":\"20\"}"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.message").value("Completed and tied results need runs, wickets and overs for both teams"));
+        mvc.perform(put(resultPath(firstFixture)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"resultType\":\"NO_RESULT\",\"team1Score\":30}"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.message").value("Give runs, wickets and overs for the first team, or leave all three empty"));
+        org.junit.jupiter.api.Assertions.assertTrue(results.findByFixture_FixtureId(firstFixture.getFixtureId()).isEmpty());
+    }
+
+    @Test
+    void resultsAreRefusedUntilTheMatchHasStarted() throws Exception {
+        Fixture upcoming = fixture(cup, owls, falcons, 5);
+        schedule(upcoming, "First version", "Fifth Ground",
+            LocalDateTime.now(java.time.ZoneId.of("Asia/Kolkata")).plusDays(2));
+        mvc.perform(get(base + "/matches")).andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].resultOpen").value(true))
+            .andExpect(jsonPath("$[4].fixtureId").value(upcoming.getFixtureId().intValue()))
+            .andExpect(jsonPath("$[4].resultOpen").value(false));
+        mvc.perform(put(resultPath(upcoming)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"resultType\":\"ABANDONED\"}"))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.message").value("Results can be entered once the match has started."));
+        org.junit.jupiter.api.Assertions.assertTrue(results.findByFixture_FixtureId(upcoming.getFixtureId()).isEmpty());
     }
 
     @Test
@@ -246,13 +306,10 @@ class MatchResultsAndStatisticsIntegrationTest {
     }
 
     private Tournament tournament(String name) {
-        Tournament value = new Tournament(); value.setName(name);
-        value.setStartDate(LocalDate.of(2026, 12, 1)); value.setEndDate(LocalDate.of(2026, 12, 3));
-        return tournaments.save(value);
+        return tournaments.save(TestData.tournament(name, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 3)));
     }
     private Team team(Tournament tournament, String name) {
-        Team value = new Team(); value.setTournament(tournament); value.setTeamName(name); value.setStatus("ACTIVE");
-        return teams.save(value);
+        return teams.save(TestData.team(tournament, name));
     }
     private Fixture fixture(Tournament tournament, Team first, Team second, int number) {
         Fixture value = new Fixture(); value.setTournament(tournament); value.setTeam1(first); value.setTeam2(second);
