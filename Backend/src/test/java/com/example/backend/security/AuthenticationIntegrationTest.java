@@ -4,6 +4,8 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -27,6 +29,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
+import com.example.backend.TestData;
 
 @SpringBootTest(properties = {
     "spring.datasource.url=jdbc:h2:mem:batch6auth;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
@@ -291,7 +294,7 @@ class AuthenticationIntegrationTest {
         AppUser admin = saveAdmin();
         MockHttpSession session = loginSession(admin.getEmail(), adminPassword);
         String email = "new-" + UUID.randomUUID() + "@example.org";
-        String body = "{\"email\":\"" + email + "\",\"password\":\"" + randomPassword() + "\",\"roles\":[\"ORGANIZER\"]}";
+        String body = "{\"email\":\"" + email + "\",\"password\":\"Harbour-Lantern-58!\",\"roles\":[\"ORGANIZER\"]}";
 
         mvc.perform(post("/api/admin/accounts").session(session).contentType(MediaType.APPLICATION_JSON).content(body))
             .andExpect(status().isForbidden());
@@ -299,6 +302,29 @@ class AuthenticationIntegrationTest {
             .andExpect(status().isOk()).andExpect(jsonPath("$.email").value(email)).andExpect(jsonPath("$.passwordHash").doesNotExist());
         mvc.perform(post("/api/admin/accounts").session(session).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
             .andExpect(status().isConflict());
+    }
+
+    @Test
+    void accountCreationRejectsWeakPasswordsWithTheReason() throws Exception {
+        AppUser admin = saveAdmin();
+        MockHttpSession session = loginSession(admin.getEmail(), adminPassword);
+        String[][] cases = {
+            { "Hb-58!short", "Use at least 12 characters." },
+            { " Harbour-Lantern-58", "Do not start or end the password with a space." },
+            { "Harbour-Lantern-58 ", "Do not start or end the password with a space." },
+            { "P@ssw0rd-Harbour-9", "Avoid common words" },
+            { "Harbour-1234-Lantern", "Avoid sequences" },
+            { "Hárbour-Lantern-58!", "standard letters" },
+            { "harbourlanternsails", "Mix at least three" },
+        };
+        for (String[] weak : cases) {
+            String email = "weak-" + UUID.randomUUID() + "@example.org";
+            mvc.perform(post("/api/admin/accounts").session(session).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"email\":\"" + email + "\",\"password\":\"" + weak[0] + "\",\"roles\":[\"VIEWER\"]}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString(weak[1])));
+            assertTrue(users.findByEmailIgnoreCase(email).isEmpty(), weak[0]);
+        }
     }
 
     @Test
@@ -320,12 +346,18 @@ class AuthenticationIntegrationTest {
             .andExpect(status().isBadRequest());
         mvc.perform(post("/api/admin/accounts/organizer-assignment").session(session).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content("{\"userId\":" + organizer.getId() + ",\"tournamentId\":941}"))
-            .andExpect(status().isOk());
+            .andExpect(status().isNoContent()).andExpect(content().string(""));
+        // Repeating an assignment is harmless.
+        mvc.perform(post("/api/admin/accounts/organizer-assignment").session(session).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"userId\":" + organizer.getId() + ",\"tournamentId\":941}"))
+            .andExpect(status().isNoContent());
         mvc.perform(post("/api/admin/accounts/team-manager-assignment").session(session).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content("{\"userId\":" + manager.getId() + ",\"teamId\":951}"))
-            .andExpect(status().isOk());
+            .andExpect(status().isNoContent()).andExpect(content().string(""));
         mvc.perform(get("/api/admin/dashboard").session(session))
             .andExpect(status().isOk())
+            .andExpect(jsonPath("$.tournaments[?(@.tournamentId==941)].name").value("Admin Cup"))
+            .andExpect(jsonPath("$.teams[?(@.teamId==951)].tournamentName").value("Admin Cup"))
             .andExpect(jsonPath("$.users[?(@.email=='" + organizer.getEmail() + "')].tournaments[0].tournamentId").value(941))
             .andExpect(jsonPath("$.users[?(@.email=='" + manager.getEmail() + "')].teams[0].teamId").value(951));
         mvc.perform(post("/api/admin/accounts/organizer-assignment").session(session).with(csrf())
@@ -375,10 +407,7 @@ class AuthenticationIntegrationTest {
         return loginSession(email, password, AppRole.valueOf(role));
     }
     private MockHttpSession loginSession(String email, String password, AppRole selectedRole) throws Exception {
-        MvcResult login = mvc.perform(post("/api/auth/login").with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"email\":\"" + email + "\",\"password\":\"" + password + "\",\"selectedRole\":\"" + selectedRole.name() + "\"}"))
-            .andExpect(status().isOk()).andReturn();
-        return (MockHttpSession) login.getRequest().getSession(false);
+        return TestData.login(mvc, email, password, selectedRole);
     }
 
     private String randomPassword() { return UUID.randomUUID().toString().replace("-", "") + UUID.randomUUID().toString().replace("-", ""); }

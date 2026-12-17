@@ -57,4 +57,6 @@ public class AppUser {
     public Instant getCreatedAt() { return createdAt; }
     public Set<AppRole> getRoles() { return Set.copyOf(roles); }
     public void replaceRoles(Set<AppRole> roles) { this.roles = new HashSet<>(roles); }
+    public void setEnabled(boolean enabled) { this.enabled = enabled; }
+    public void changePasswordHash(String passwordHash) { this.passwordHash = passwordHash; }
 }

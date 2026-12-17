@@ -20,9 +20,10 @@ public class PermissionService {
         if (authentication == null || !authentication.isAuthenticated()) return false;
         if (has(authentication, AppRole.ADMIN)) return true;
         if (!has(authentication, AppRole.ORGANIZER)) return false;
-        return userId(authentication) != null && Boolean.TRUE.equals(jdbc.queryForObject(
+        Long uid = userId(authentication);
+        return uid != null && Boolean.TRUE.equals(jdbc.queryForObject(
                 "select exists(select 1 from organizer_tournament_assignment where user_id=? and tournament_id=?)",
-                Boolean.class, userId(authentication), tournamentId));
+                Boolean.class, uid, tournamentId));
     }
 
     // Checks ADMIN access, organizer tournament ownership, or a manager's team assignment.
@@ -105,7 +106,10 @@ public class PermissionService {
                 .anyMatch(authority -> authority.getAuthority().equals("ROLE_" + role.name()));
     }
 
+    // Uses the account SessionAccountCheckFilter already loaded for this request; queries only outside a web request.
     private Long userId(Authentication authentication) {
+        Long checked = CheckedAccount.idFor(authentication);
+        if (checked != null) return checked;
         return users.findByEmailIgnoreCase(authentication.getName()).map(AppUser::getId).orElse(null);
     }
 }
