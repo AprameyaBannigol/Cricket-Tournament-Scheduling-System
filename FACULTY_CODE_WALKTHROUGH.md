@@ -1,4 +1,4 @@
-# CricCraft Faculty Code Walkthrough
+# Cricket-Tournament-Scheduling System Faculty Code Walkthrough
 
 This guide points to the implementation in this checkout. Line references refer to the source files as they are after the comments added for this review. In VS Code, open the file and use **Go to Line** (`Cmd+G` on macOS / `Ctrl+G` on Windows and Linux).
 
