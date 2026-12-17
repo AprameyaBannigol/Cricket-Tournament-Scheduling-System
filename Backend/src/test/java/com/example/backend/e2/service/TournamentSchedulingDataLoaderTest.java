@@ -17,6 +17,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import com.example.backend.dto.SchedulingConflictDTO;
 import com.example.backend.dto.TournamentSchedulingInputDTO;
 import com.example.backend.e2.entity.Availability;
 import com.example.backend.e2.entity.MatchConfiguration;
@@ -177,12 +178,15 @@ class TournamentSchedulingDataLoaderTest {
         when(matchConfigurationRepository.findByTournament_TournamentId(TOURNAMENT_ID))
             .thenReturn(Optional.empty());
 
-        IllegalStateException exception = assertThrows(
-            IllegalStateException.class,
+        MissingSchedulingSetupException exception = assertThrows(
+            MissingSchedulingSetupException.class,
             () -> loader.loadForTournament(TOURNAMENT_ID)
         );
 
-        assertTrue(exception.getMessage().contains("Match configuration"));
+        // Constraints are missing too: both are reported at once, each with its setup page.
+        assertEquals(List.of("MATCH_RULES", "CONSTRAINTS"),
+            exception.issues().stream().map(SchedulingConflictDTO::area).toList());
+        assertTrue(exception.getMessage().contains("Save the match rules"));
     }
 
     @Test
@@ -194,12 +198,14 @@ class TournamentSchedulingDataLoaderTest {
         when(schedulingConstraintsRepository.findByTournament_TournamentId(TOURNAMENT_ID))
             .thenReturn(Optional.empty());
 
-        IllegalStateException exception = assertThrows(
-            IllegalStateException.class,
+        MissingSchedulingSetupException exception = assertThrows(
+            MissingSchedulingSetupException.class,
             () -> loader.loadForTournament(TOURNAMENT_ID)
         );
 
-        assertTrue(exception.getMessage().contains("Scheduling constraints"));
+        assertEquals(List.of("CONSTRAINTS"),
+            exception.issues().stream().map(SchedulingConflictDTO::area).toList());
+        assertTrue(exception.getMessage().contains("Save the scheduling constraints"));
     }
 
     private Tournament tournament() {

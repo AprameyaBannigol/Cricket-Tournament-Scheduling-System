@@ -7,7 +7,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.example.backend.dto.CompleteSchedulingResult;
-import com.example.backend.dto.SchedulingConflictDTO;
 import com.example.backend.e2.dto.SavedSchedule;
 import com.example.backend.e2.dto.ScheduleReadiness;
 import com.example.backend.e2.dto.ScheduleVersionSummary;
@@ -52,7 +51,7 @@ public class TournamentScheduleApiService {
             result = orchestration.generateSchedule(tournamentId);
         } catch (MissingSchedulingSetupException exception) {
             throw new ScheduleConflictException("Complete scheduling setup before generating a version",
-                List.of(missingSetup(exception)));
+                exception.issues());
         }
         if (result == null
                 || result.status() != CompleteSchedulingResult.Status.SCHEDULE_GENERATED
@@ -76,12 +75,8 @@ public class TournamentScheduleApiService {
         try {
             return new ScheduleReadiness(orchestration.checkReadiness(tournamentId));
         } catch (MissingSchedulingSetupException exception) {
-            return new ScheduleReadiness(List.of(missingSetup(exception)));
+            return new ScheduleReadiness(exception.issues());
         }
-    }
-
-    private static SchedulingConflictDTO missingSetup(MissingSchedulingSetupException exception) {
-        return new SchedulingConflictDTO("MISSING_SETUP", exception.getMessage(), null, null);
     }
 
     @Transactional(readOnly = true)

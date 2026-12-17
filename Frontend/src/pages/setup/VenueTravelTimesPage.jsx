@@ -8,6 +8,8 @@ import { LiveTournamentSelection } from '../../components/LiveTournamentResource
 import TournamentRequestStatus from '../../components/TournamentRequestStatus'
 import useSchedulingConfigurationSave from '../../components/useSchedulingConfigurationSave'
 import { Badge, EmptyState, Field, Notice, PageHeader, Panel } from '../../components/ui'
+import { useValidation } from '../../components/useValidation'
+import { serverFieldErrors, travelTimeFieldNames, travelTimeRules } from '../../utils/validation'
 
 export default function VenueTravelTimesPage() {
   return (
@@ -48,6 +50,8 @@ function TravelTimeEditor({ id, initial }) {
   const [form, setForm] = useState({ from: '', to: '', minutes: '' })
   const [travelTimes, setTravelTimes] = useState(initial.travelTimes)
   const save = useSchedulingConfigurationSave()
+  const validation = useValidation(form, travelTimeRules, serverFieldErrors(save.error, travelTimeFieldNames))
+  const { errors } = validation
   const stadiums = initial.stadiums
   const availableStadiums = stadiums.filter(({ availabilityStatus }) => availabilityStatus === 'available')
   const stadiumName = (value) => stadiums.find(({ id: stadiumId }) => stadiumId === String(value))?.name ?? `Ground ${value}`
@@ -57,10 +61,12 @@ function TravelTimeEditor({ id, initial }) {
     const existing = travelTimes.find((row) => String(row.fromStadiumId) === from && String(row.toStadiumId) === to)
     setForm({ from, to, minutes: existing?.travelMinutes ?? '' })
     save.reset()
+    validation.reset()
   }
 
   function handleSubmit(event) {
     event.preventDefault()
+    if (!validation.check()) return
     save.submit(() => venueTravelApi.save(id, form.from, form.to, Number(form.minutes)), (saved) => {
       setTravelTimes((rows) => [
         ...rows.filter((row) => row.fromStadiumId !== saved.fromStadiumId || row.toStadiumId !== saved.toStadiumId),
@@ -132,16 +138,16 @@ function TravelTimeEditor({ id, initial }) {
         </div>
       </Panel>
 
-      <form className="panel" onSubmit={handleSubmit}>
+      <form className="panel" noValidate onSubmit={handleSubmit}>
         <div className="panel-header"><h2 className="panel-title">Set a travel time</h2></div>
         <fieldset className="panel-body stack-sm" disabled={save.saving}>
-          <Field label="From">
+          <Field label="From" error={errors.from}>
             <select required value={form.from} onChange={(event) => selectPair(event.target.value, form.to)}>{stadiumOptions(form.to)}</select>
           </Field>
-          <Field label="To">
+          <Field label="To" error={errors.to}>
             <select required value={form.to} onChange={(event) => selectPair(form.from, event.target.value)}>{stadiumOptions(form.from)}</select>
           </Field>
-          <Field label="Travel time (minutes)">
+          <Field label="Travel time (minutes)" error={errors.minutes}>
             <input required type="number" min="0" max="2147483647" step="1" value={form.minutes}
               onChange={(event) => { save.reset(); setForm({ ...form, minutes: event.target.value }) }} />
           </Field>

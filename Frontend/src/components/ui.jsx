@@ -1,7 +1,7 @@
 // Small shared components used across pages.
 // Styling lives in index.css; these components only add the right class names and markup.
 
-import { useEffect, useId } from 'react'
+import { cloneElement, isValidElement, useEffect, useId } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react'
 
@@ -85,13 +85,27 @@ export function Notice({ tone = 'info', children }) {
 // Wraps a form control with its label and an optional hint or error.
 // The <label> element contains the input, so clicking the label focuses it.
 export function Field({ label, hint, error, className = '', children }) {
+  // A single input inside gets aria-invalid, so screen readers announce it and the red border applies.
+  const control = error && isValidElement(children) ? cloneElement(children, { 'aria-invalid': true }) : children
   return (
-    <label className={`field ${className}`}>
+    <label className={`field ${error ? 'field-invalid' : ''} ${className}`}>
       <span className="field-label">{label}</span>
-      {children}
+      {control}
       {hint && !error && <span className="field-hint">{hint}</span>}
       {error && <span className="field-error">{error}</span>}
     </label>
+  )
+}
+
+// Lists every problem on a form that failed validation, next to the save button.
+export function ValidationSummary({ errors, className = 'form-notice' }) {
+  const messages = [...new Set(Object.values(errors ?? {}).filter(Boolean))]
+  if (messages.length === 0) return null
+  return (
+    <div className={className}><Notice tone="error">
+      {messages.length === 1 ? 'Correct the highlighted field and save again.' : `Correct the ${messages.length} highlighted fields and save again.`}
+      <ul className="validation-list">{messages.map((message) => <li key={message}>{message}</li>)}</ul>
+    </Notice></div>
   )
 }
 

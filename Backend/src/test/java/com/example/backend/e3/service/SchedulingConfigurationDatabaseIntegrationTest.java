@@ -139,6 +139,102 @@ class SchedulingConfigurationDatabaseIntegrationTest {
         return tournaments.save(TestData.tournament(name, DATE, DATE));
     }
 
+    // Regression: 0 minimum DLS overs used to reach PostgreSQL and fail chk_match_config_dls with a generic
+    // "conflicts with a database constraint" message. It must now be rejected first, with every other problem.
+    // Production check chk_powerplay_overs: empty, or between 1 and the overs per innings.
+    @Test
+    void refusesZeroPowerplayLikeTheProductionCheck() throws Exception {
+        String match = "/api/tournaments/" + tournament("Powerplay cup").getTournamentId() + "/match-configuration";
+        mvc.perform(put(match).contentType(MediaType.APPLICATION_JSON)
+                .content(MATCH.replace("\"powerplayOvers\":6", "\"powerplayOvers\":0")))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.fieldErrors[0].field").value("powerplayOvers"))
+            .andExpect(jsonPath("$.fieldErrors[0].message")
+                .value("Powerplay overs must be greater than zero. Leave empty if there is no powerplay."));
+        mvc.perform(get(match)).andExpect(status().isNoContent());
+        mvc.perform(put(match).contentType(MediaType.APPLICATION_JSON)
+                .content(MATCH.replace("\"powerplayOvers\":6", "\"powerplayOvers\":null")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.powerplayOvers").doesNotExist());
+        mvc.perform(put(match).contentType(MediaType.APPLICATION_JSON)
+                .content(MATCH.replace("\"powerplayOvers\":6", "\"powerplayOvers\":20")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.powerplayOvers").value(20));
+    }
+
+    @Test
+    void reportsEveryInvalidMatchRuleBeforeSaving() throws Exception {
+        String match = "/api/tournaments/" + tournament("DLS cup").getTournamentId() + "/match-configuration";
+        String body = MATCH.replace("\"minOversForDls\":5", "\"minOversForDls\":0")
+            .replace("\"maxBowlerOvers\":4", "\"maxBowlerOvers\":21")
+            .replace("\"inningsBreakMinutes\":15", "\"inningsBreakMinutes\":-1")
+            .replace("\"pointsForLoss\":0", "\"pointsForLoss\":-1");
+
+        mvc.perform(put(match).contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.fieldErrors.length()").value(4))
+            .andExpect(jsonPath("$.fieldErrors[?(@.field == 'minOversForDls')].message").value(
+                "Minimum overs for DLS must be greater than zero. Leave empty if DLS is not used."))
+            .andExpect(jsonPath("$.fieldErrors[?(@.field == 'maxBowlerOvers')].message").value(
+                "Maximum overs per bowler cannot exceed overs per innings."))
+            .andExpect(jsonPath("$.fieldErrors[?(@.field == 'inningsBreakMinutes')].message").value(
+                "Innings break cannot be negative."))
+            .andExpect(jsonPath("$.fieldErrors[?(@.field == 'pointsForLoss')].message").value(
+                "Points awarded cannot be negative."))
+            .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.startsWith("Maximum overs per bowler")));
+        mvc.perform(get(match)).andExpect(status().isNoContent());
+
+        // Empty means DLS is not used; DLS at the full innings length is allowed.
+        mvc.perform(put(match).contentType(MediaType.APPLICATION_JSON)
+                .content(MATCH.replace("\"minOversForDls\":5", "\"minOversForDls\":null")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.minOversForDls").doesNotExist());
+        mvc.perform(put(match).contentType(MediaType.APPLICATION_JSON)
+                .content(MATCH.replace("\"minOversForDls\":5", "\"minOversForDls\":20")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.minOversForDls").value(20));
+    }
+
+    @Test
+    void reportsCrossFieldMatchRulesAndOversizedNumbers() throws Exception {
+        String base = "/api/tournaments/" + tournament("Limits cup").getTournamentId();
+        mvc.perform(put(base + "/match-configuration").contentType(MediaType.APPLICATION_JSON)
+                .content(MATCH.replace("\"powerplayOvers\":6", "\"powerplayOvers\":21")
+                    .replace("\"inningsBreakMinutes\":15", "\"inningsBreakMinutes\":180")))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.fieldErrors[?(@.field == 'powerplayOvers')].message").value(
+                "Powerplay overs cannot exceed overs per innings."))
+            .andExpect(jsonPath("$.fieldErrors[?(@.field == 'inningsBreakMinutes')].message").value(
+                "Innings break must be shorter than the match duration."));
+        mvc.perform(put(base + "/match-configuration").contentType(MediaType.APPLICATION_JSON)
+                .content(MATCH.replace("\"oversPerInnings\":20", "\"oversPerInnings\":99999999999")))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.fieldErrors[0].field").value("oversPerInnings"));
+        mvc.perform(put(base + "/scheduling-constraints").contentType(MediaType.APPLICATION_JSON)
+                .content(CONSTRAINTS.replace("\"minimumRecoveryMinutes\":90", "\"minimumRecoveryMinutes\":-1")
+                    .replace("\"maxMatchesPerTeamPerDay\":2", "\"maxMatchesPerTeamPerDay\":0")))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.fieldErrors[0].message").value("Minimum rest cannot be negative."))
+            .andExpect(jsonPath("$.fieldErrors[1].message").value("Maximum matches per team per day must be at least 1."));
+        // No business limit on rest: a year of rest is saved; only values too large for the column are refused.
+        mvc.perform(put(base + "/scheduling-constraints").contentType(MediaType.APPLICATION_JSON)
+                .content(CONSTRAINTS.replace("\"minimumRecoveryMinutes\":90", "\"minimumRecoveryMinutes\":600000")))
+            .andExpect(status().isOk());
+        mvc.perform(put(base + "/scheduling-constraints").contentType(MediaType.APPLICATION_JSON)
+                .content(CONSTRAINTS.replace("\"minimumRecoveryMinutes\":90", "\"minimumRecoveryMinutes\":3000000000")))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.fieldErrors[0].field").value("minimumRecoveryMinutes"));
+    }
+
+    @Test
+    void reportsEveryInvalidAvailabilityWindow() throws Exception {
+        Tournament cup = tournament("Window cup");
+        String path = "/api/tournaments/" + cup.getTournamentId() + "/availability/stadiums/" + stadium(cup);
+        mvc.perform(put(path).contentType(MediaType.APPLICATION_JSON).content(windows(
+                AVAILABLE.replace("2026-12-01", "2027-01-05"), AVAILABLE.replace("20:00", "07:00"))))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.fieldErrors.length()").value(2))
+            .andExpect(jsonPath("$.fieldErrors[0].field").value("windows[0].date"))
+            .andExpect(jsonPath("$.fieldErrors[1].field").value("windows[1].endTime"))
+            .andExpect(jsonPath("$.fieldErrors[1].message").value("Availability on 2026-12-01 must end after it starts."));
+    }
+
     private Long stadium(Tournament cup) {
         return stadiums.save(TestData.stadium(cup, "Ground")).getStadiumId();
     }

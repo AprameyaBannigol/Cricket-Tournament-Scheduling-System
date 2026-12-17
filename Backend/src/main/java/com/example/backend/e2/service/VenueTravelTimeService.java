@@ -21,6 +21,9 @@ import jakarta.persistence.EntityNotFoundException;
 @Transactional(readOnly = true)
 public class VenueTravelTimeService {
 
+    public static final String SAME_STADIUM = "Choose two different stadiums";
+    public static final String NEGATIVE_MINUTES = "Travel time cannot be negative.";
+
     private final TournamentRepository tournaments;
     private final StadiumRepository stadiums;
     private final VenueTravelTimeRepository travelTimes;
@@ -51,7 +54,7 @@ public class VenueTravelTimeService {
         tournaments.findForConfigurationUpdate(tournamentId)
             .orElseThrow(() -> missingTournament(tournamentId));
         if (fromId.equals(toId)) {
-            throw new IllegalArgumentException("Choose two different stadiums");
+            throw new IllegalArgumentException(SAME_STADIUM);
         }
         Stadium from = findStadium(tournamentId, fromId);
         Stadium to = findStadium(tournamentId, toId);

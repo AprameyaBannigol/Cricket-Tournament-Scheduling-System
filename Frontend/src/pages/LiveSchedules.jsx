@@ -4,6 +4,7 @@ import { CloudSun, History } from 'lucide-react'
 import { scheduleApi, scheduleWorkspacePath } from '../api/schedules'
 import { useApiResource } from '../api/useApiResource'
 import { LiveTournamentSelection } from '../components/LiveTournamentResources'
+import SchedulingIssues, { SetupChecklist } from '../components/SchedulingIssues'
 import TournamentRequestStatus from '../components/TournamentRequestStatus'
 import useSchedulingConfigurationSave from '../components/useSchedulingConfigurationSave'
 import { Badge, EmptyState, Field, Notice, PageHeader, Panel } from '../components/ui'
@@ -18,29 +19,9 @@ function useScheduleAccess() {
   return { canGenerate: has('ADMIN', 'ORGANIZER'), canEnterResults: has('ADMIN', 'ORGANIZER', 'TEAM_MANAGER') }
 }
 
-// The saved setup that schedule generation reads from.
-const setupLinks = [
-  ['/teams', 'Teams'],
-  ['/stadiums', 'Grounds'],
-  ['/officials', 'Officials'],
-  ['/availability', 'Availability'],
-  ['/setup/match-config', 'Match rules'],
-  ['/setup/constraints', 'Constraints'],
-  ['/setup/travel-times', 'Travel times'],
-]
-
 // Server timestamps look like "2026-11-03T09:30:00"; show them as "2026-11-03 09:30".
 function formatSavedDate(date) {
   return date ? date.replace('T', ' ').slice(0, 16) : ''
-}
-
-function SchedulingIssues({ issues }) {
-  if (!issues?.length) return null
-  return (
-    <ul className="issue-list">
-      {issues.map(({ code, message, matchNumber }, index) => <li key={`${code}/${matchNumber}/${index}`}>{message}</li>)}
-    </ul>
-  )
 }
 
 // /schedule/generate
@@ -98,7 +79,7 @@ function GenerateScheduleForm({ tournament, selector }) {
               {!ready && (
                 <Notice tone="warning">
                   The schedule can't be generated yet.
-                  <SchedulingIssues issues={request.data?.issues} />
+                  <SchedulingIssues issues={request.data?.issues} tournamentId={id} />
                 </Notice>
               )}
               {ready && (
@@ -108,7 +89,7 @@ function GenerateScheduleForm({ tournament, selector }) {
               {save.error && (
                 <Notice tone="error">
                   {save.error.message}
-                  <SchedulingIssues issues={save.error.issues} />
+                  <SchedulingIssues issues={save.error.issues} tournamentId={id} />
                   {save.error.status === 404 && <Link className="text-link" to="/tournaments">Back to tournaments</Link>}
                   {/* A lost connection or a conflict may still have saved a version. */}
                   {(save.error.status === 0 || save.error.status === 409) && (
@@ -127,10 +108,7 @@ function GenerateScheduleForm({ tournament, selector }) {
           </form>
 
           <Panel title="Setup used for scheduling" subtitle="Change any of these before generating.">
-            <ul className="link-list">
-              <li><Link to={`/tournaments/${id}/edit`}>Tournament dates</Link></li>
-              {setupLinks.map(([path, name]) => <li key={path}><Link to={scheduleWorkspacePath(path, id)}>{name}</Link></li>)}
-            </ul>
+            <SetupChecklist readiness={request.data} tournamentId={id} />
           </Panel>
         </div>
       )}

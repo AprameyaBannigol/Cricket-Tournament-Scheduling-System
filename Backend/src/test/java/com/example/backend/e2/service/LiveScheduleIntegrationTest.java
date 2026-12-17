@@ -81,15 +81,19 @@ class LiveScheduleIntegrationTest {
         String generate = schedules + "/generate";
 
         mvc.perform(get("/api/tournaments/999999/schedules/readiness")).andExpect(status().isNotFound());
+        // Every missing setup step is reported at once, each with the setup page that fixes it.
         mvc.perform(get(readiness)).andExpect(status().isOk()).andExpect(jsonPath("$.ready").value(false))
-            .andExpect(jsonPath("$.issues[0].code").value("MISSING_SETUP"));
+            .andExpect(jsonPath("$.issues.length()").value(2))
+            .andExpect(jsonPath("$.issues[0].code").value("MISSING_SETUP"))
+            .andExpect(jsonPath("$.issues[*].area", org.hamcrest.Matchers.contains("MATCH_RULES", "CONSTRAINTS")));
         mvc.perform(post(generate).contentType(MediaType.APPLICATION_JSON).content(version("Incomplete")))
             .andExpect(status().isUnprocessableContent()).andExpect(jsonPath("$.issues[0].code").value("MISSING_SETUP"));
         save(base + "/match-configuration", MATCH);
         save(base + "/scheduling-constraints", CONSTRAINTS);
 
         mvc.perform(get(readiness)).andExpect(status().isOk()).andExpect(jsonPath("$.issues[*].message",
-            org.hamcrest.Matchers.hasItem("At least two teams are required")));
+            org.hamcrest.Matchers.hasItem("At least two teams are required")))
+            .andExpect(jsonPath("$.issues[?(@.message == 'At least two teams are required')].area").value("TEAMS"));
 
         Team first = team(cup, "Falcons");
         Team second = team(cup, "Owls");
@@ -119,7 +123,10 @@ class LiveScheduleIntegrationTest {
         mvc.perform(get(readiness)).andExpect(status().isOk())
             .andExpect(jsonPath("$.issues[*].message", org.hamcrest.Matchers.hasItems(
                 "At least 3 eligible officials are required per match",
-                "Travel constraints require travel times for every directed stadium pair")));
+                "Travel checks are on, so add travel times for: Second Ground → Main Ground.")))
+            .andExpect(jsonPath("$.issues[?(@.area == 'TRAVEL_TIMES')]").isNotEmpty())
+            .andExpect(jsonPath("$.issues[*].message", org.hamcrest.Matchers.everyItem(
+                org.hamcrest.Matchers.not(org.hamcrest.Matchers.matchesPattern(".*(Team|Stadium|Official) \\d+.*")))));
         save(inbound, "{\"travelMinutes\":55}");
         mvc.perform(get(travel)).andExpect(status().isOk()).andExpect(jsonPath("$[0].travelMinutes").value(40))
             .andExpect(jsonPath("$[1].travelMinutes").value(55));
@@ -127,7 +134,9 @@ class LiveScheduleIntegrationTest {
         Long third = official(cup, "Isha");
         availability(base, "officials", third, "11:00", "13:00");
         mvc.perform(get(readiness)).andExpect(status().isOk()).andExpect(jsonPath("$.ready").value(false))
-            .andExpect(jsonPath("$.issues[0].code").value("NO_CANDIDATES"));
+            .andExpect(jsonPath("$.issues[0].code").value("NO_CANDIDATES"))
+            .andExpect(jsonPath("$.issues[0].area").value("AVAILABILITY"))
+            .andExpect(jsonPath("$.issues[0].message").value(org.hamcrest.Matchers.startsWith("No time fits Falcons vs Owls")));
         mvc.perform(post(generate).contentType(MediaType.APPLICATION_JSON).content(version("No overlap")))
             .andExpect(status().isUnprocessableContent()).andExpect(jsonPath("$.issues[0].matchNumber").value(1));
         mvc.perform(get(schedules)).andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
@@ -190,6 +199,16 @@ class LiveScheduleIntegrationTest {
         save(base + "/availability/" + kind + "/" + id, """
             {"windows":[{"date":"%s","startTime":"%s","endTime":"%s","status":"AVAILABLE"}]}
             """.formatted(DATE, start, end));
+    }
+
+    @Test
+    void readinessNamesTheTournamentAndListsEveryMissingStep() throws Exception {
+        Tournament undated = tournaments.save(TestData.tournament("Undated Cup", null, null));
+        String generate = path(undated) + "/schedules/generate";
+        mvc.perform(post(generate).contentType(MediaType.APPLICATION_JSON).content(version("First")))
+            .andExpect(status().isUnprocessableContent())
+            .andExpect(jsonPath("$.issues[*].area", org.hamcrest.Matchers.contains("TOURNAMENT", "MATCH_RULES", "CONSTRAINTS")))
+            .andExpect(jsonPath("$.issues[0].message").value("Set the start and end dates for Undated Cup."));
     }
 
     private Tournament tournament(String name) {

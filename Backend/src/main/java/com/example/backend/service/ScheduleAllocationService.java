@@ -65,7 +65,7 @@ public class ScheduleAllocationService {
                 fixtures.size(), List.of(), search.nodes, search.backtracks,
                 search.candidateAssignments, startNanos, List.of(),
                 List.of(conflict("SEARCH_EXHAUSTED",
-                    "The complete candidate search space was exhausted without a feasible schedule")));
+                    "No schedule satisfies every rule. Increase the daily match limits, add availability, reduce the rest or travel time, or lengthen the tournament, then generate again.")));
         }
 
         List<ScheduledMatchDTO> schedule = fixtures.stream()
@@ -139,9 +139,9 @@ public class ScheduleAllocationService {
             return failed(result(input.tournamentId(), Status.NO_FEASIBLE_SCHEDULE,
                 fixtures.size(), List.of(), search.nodes, search.backtracks,
                 search.candidateAssignments, startNanos, List.of(),
-                List.of(conflict("NO_CANDIDATES",
-                    "No candidate satisfies overlapping team, stadium and official availability for match "
-                        + noCandidateFixture.matchNumber(),
+                List.of(conflict("NO_CANDIDATES", "No time fits " + noCandidateFixture.team1() + " vs "
+                    + noCandidateFixture.team2() + " (match " + noCandidateFixture.matchNumber() + "): both teams, a ground and "
+                        + "enough officials are never available together. Add or widen availability.",
                     noCandidateFixture))));
         }
 
@@ -196,8 +196,8 @@ public class ScheduleAllocationService {
             String code,
             String message,
             MatchFixture fixture) {
-        return new SchedulingConflictDTO(
-            code, message, fixture.round(), fixture.matchNumber());
+        return new SchedulingConflictDTO(code, message, fixture.round(), fixture.matchNumber(),
+            "NO_CANDIDATES".equals(code) ? SchedulingConflictDTO.AVAILABILITY : null);
     }
 
     private final class Search {

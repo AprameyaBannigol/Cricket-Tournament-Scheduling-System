@@ -27,6 +27,8 @@ import com.example.backend.e3.dto.TeamRequest;
 import com.example.backend.e3.dto.TournamentRequest;
 import com.example.backend.e3.service.TournamentManagementService;
 
+import com.example.backend.validation.ValidationResponses;
+
 import jakarta.validation.Valid;
 
 @RestController
@@ -163,9 +165,9 @@ public class TournamentManagementController {
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)
-    ProblemDetail dataConflict() {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
-            "The resource conflicts with a database constraint");
+    ProblemDetail dataConflict(DataIntegrityViolationException exception) {
+        return ValidationResponses.databaseConflict(exception,
+            "The resource conflicts with a database constraint").toProblemDetail();
     }
 
     private URI resourceUri(Long tournamentId, String collection, Long resourceId) {

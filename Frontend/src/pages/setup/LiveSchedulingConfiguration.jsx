@@ -12,6 +12,9 @@ import { LiveTournamentSelection } from '../../components/LiveTournamentResource
 import TournamentRequestStatus from '../../components/TournamentRequestStatus'
 import useSchedulingConfigurationSave from '../../components/useSchedulingConfigurationSave'
 import { EmptyState, Field, Notice, PageHeader, Panel } from '../../components/ui'
+import {
+  matchConfigurationFieldNames, schedulingConstraintFieldNames, serverFieldErrors,
+} from '../../utils/validation'
 import { MatchConfigurationForm } from './MatchConfigPage'
 import { AvailabilityConfigurationForm } from './AvailabilityConfigPage'
 import { SchedulingConstraintsForm } from './ConstraintsPage'
@@ -51,11 +54,12 @@ function constraintFormValues(dto) {
 const editors = {
   match: {
     api: matchConfigurationApi, Form: MatchConfigurationForm, toBody: matchConfigurationBody, toForm: matchFormValues,
-    subject: 'match rules', back: '/teams', next: '/stadiums',
+    subject: 'match rules', back: '/teams', next: '/stadiums', fieldNames: matchConfigurationFieldNames,
   },
   constraints: {
     api: schedulingConstraintsApi, Form: SchedulingConstraintsForm, toBody: schedulingConstraintsBody, toForm: constraintFormValues,
     subject: 'scheduling constraints', back: '/availability', next: '/schedule/generate',
+    fieldNames: schedulingConstraintFieldNames,
   },
 }
 
@@ -82,7 +86,7 @@ export default function LiveSchedulingConfiguration({ type }) {
 function ConfigurationEditor({ tournament, selector, editor }) {
   const navigate = useNavigate()
   const { id } = tournament
-  const { api, Form, toBody, toForm, subject, back, next } = editor
+  const { api, Form, toBody, toForm, subject, back, next, fieldNames } = editor
   const load = useCallback((signal) => api.get(id, signal), [api, id])
   const request = useApiResource(load)
   const save = useSchedulingConfigurationSave()
@@ -101,6 +105,7 @@ function ConfigurationEditor({ tournament, selector, editor }) {
       )}
       saving={save.saving}
       feedback={<SaveFeedback state={save} subject={subject} />}
+      fieldErrors={serverFieldErrors(save.error, fieldNames)}
       onBack={() => navigate(scoped(back, id))}
       onSave={(form) => save.submit(() => api.save(id, toBody(form)), () => navigate(scoped(next, id)))} />
   )

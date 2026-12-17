@@ -21,6 +21,7 @@ import com.example.backend.e3.dto.MatchConfigurationRequest;
 import com.example.backend.e3.dto.SchedulingAvailabilityRequest;
 import com.example.backend.e3.dto.SchedulingConstraintsRequest;
 import com.example.backend.e3.service.SchedulingConfigurationService;
+import com.example.backend.validation.ValidationResponses;
 
 import jakarta.validation.Valid;
 
@@ -77,10 +78,7 @@ public class SchedulingConfigurationController {
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     ProblemDetail invalidConfiguration(MethodArgumentNotValidException exception) {
-        String detail = exception.getBindingResult().getFieldErrors().stream().findFirst()
-            .map(error -> error.getField() + " " + error.getDefaultMessage())
-            .orElse("Invalid scheduling configuration");
-        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, detail);
+        return ValidationResponses.badRequest(exception, "Invalid scheduling configuration").toProblemDetail();
     }
 
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
@@ -90,9 +88,9 @@ public class SchedulingConfigurationController {
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)
-    ProblemDetail dataConflict() {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
-            "The scheduling configuration conflicts with a database constraint");
+    ProblemDetail dataConflict(DataIntegrityViolationException exception) {
+        return ValidationResponses.databaseConflict(exception,
+            "The scheduling configuration conflicts with a database constraint").toProblemDetail();
     }
 
     private static <T> ResponseEntity<T> configuration(Optional<T> value) {

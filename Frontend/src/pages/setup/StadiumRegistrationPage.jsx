@@ -3,8 +3,9 @@ import { ArrowRight, MapPin, Pencil, Plus, Trash2 } from 'lucide-react'
 import { stadiumApi } from '../../api/tournamentResources'
 import LiveTournamentResources from '../../components/LiveTournamentResources'
 import { useResourceEditor } from '../../components/useResourceEditor'
+import { stadiumRules, stadiumFieldNames } from '../../utils/validation'
 import { useTournamentSetup } from '../../context/TournamentSetupContext'
-import { Badge, EmptyState, Field, Modal, Notice, PageHeader, Panel, StatusBadge } from '../../components/ui'
+import { Badge, EmptyState, Field, Modal, Notice, PageHeader, Panel, StatusBadge, ValidationSummary } from '../../components/ui'
 
 const blankGround = {
   name: '', shortName: '', type: 'Natural Turf', capacity: '5000', pitches: 1, curator: '',
@@ -36,7 +37,7 @@ function statusText(status) {
 }
 
 function StadiumsView({ demo = false, activeTournament, selector, records: stadiums, save, removeStadium }) {
-  const editor = useResourceEditor(blankGround, save, 'Ground')
+  const editor = useResourceEditor(blankGround, save, 'Ground', demo ? undefined : { rules: stadiumRules, fieldNames: stadiumFieldNames })
   const { form, setForm } = editor
   const nextStepPath = demo ? '/officials' : `/officials?tournament=${activeTournament.id}`
   const editingStatus = stadiums.find(({ id }) => id === editor.editingId)?.availabilityStatus
@@ -126,25 +127,25 @@ function StadiumsView({ demo = false, activeTournament, selector, records: stadi
           </button>
         </>}>
         {form && (
-          <form id="stadium-form" onSubmit={editor.submit}>
+          <form id="stadium-form" noValidate={!demo} onSubmit={editor.submit}>
             <fieldset className="form-grid" disabled={editor.saving}>
-              <Field label="Ground name">
+              <Field label="Ground name" error={editor.fieldErrors.name}>
                 <input required autoFocus maxLength={255} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} />
               </Field>
-              <Field label="Short name">
+              <Field label="Short name" error={editor.fieldErrors.shortName}>
                 <input value={form.shortName ?? ''} onChange={(event) => setForm({ ...form, shortName: event.target.value })} />
               </Field>
-              <Field label="Surface" hint="e.g. Natural turf, matting">
+              <Field label="Surface" error={editor.fieldErrors.type} hint="e.g. Natural turf, matting">
                 <input value={form.type ?? ''} onChange={(event) => setForm({ ...form, type: event.target.value })} />
               </Field>
-              <Field label="Curator">
+              <Field label="Curator" error={editor.fieldErrors.curator}>
                 <input value={form.curator ?? ''} onChange={(event) => setForm({ ...form, curator: event.target.value })} />
               </Field>
-              <Field label="Capacity">
+              <Field label="Capacity" error={editor.fieldErrors.capacity}>
                 <input type="number" min="0" max={2147483647} required={demo} value={form.capacity ?? ''}
                   onChange={(event) => setForm({ ...form, capacity: event.target.value })} />
               </Field>
-              <Field label="Number of pitches">
+              <Field label="Number of pitches" error={editor.fieldErrors.pitches}>
                 <input type="number" min="1" max={2147483647} value={form.pitches ?? ''}
                   onChange={(event) => setForm({ ...form, pitches: event.target.value })} />
               </Field>
@@ -164,11 +165,11 @@ function StadiumsView({ demo = false, activeTournament, selector, records: stadi
               </div>
               {!demo && (
                 <>
-                  <Field label="Latitude" hint="Optional, e.g. 15.8497">
+                  <Field label="Latitude" error={editor.fieldErrors.latitude} hint="Optional, e.g. 15.8497">
                     <input type="number" step="any" min="-90" max="90" inputMode="decimal" value={form.latitude ?? ''}
                       onChange={(event) => setForm({ ...form, latitude: event.target.value })} />
                   </Field>
-                  <Field label="Longitude" hint="Optional, e.g. 74.4977">
+                  <Field label="Longitude" error={editor.fieldErrors.longitude} hint="Optional, e.g. 74.4977">
                     <input type="number" step="any" min="-180" max="180" inputMode="decimal" value={form.longitude ?? ''}
                       onChange={(event) => setForm({ ...form, longitude: event.target.value })} />
                   </Field>
@@ -186,6 +187,7 @@ function StadiumsView({ demo = false, activeTournament, selector, records: stadi
                 </>
               )}
             </fieldset>
+            <ValidationSummary className="mt" errors={editor.validationErrors} />
             {editor.error && <div className="mt"><Notice tone="error">{editor.error}</Notice></div>}
           </form>
         )}

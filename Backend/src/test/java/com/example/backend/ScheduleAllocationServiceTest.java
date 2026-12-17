@@ -296,7 +296,7 @@ class ScheduleAllocationServiceTest {
             result.matches().stream().map(ScheduledMatchDTO::fixture).toList(),
             result.matches());
 
-        assertTrue(errors.contains("A stadium hosts more matches in a day than the configured limit"));
+        assertTrue(errors.contains("Maximum daily matches exceeded for a stadium. Increase the permitted limit or adjust the schedule."));
     }
 
     @Test

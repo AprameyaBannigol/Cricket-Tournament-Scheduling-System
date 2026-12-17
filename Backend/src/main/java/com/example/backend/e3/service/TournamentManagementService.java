@@ -24,6 +24,9 @@ import com.example.backend.e3.dto.StadiumRequest;
 import com.example.backend.e3.dto.TeamRequest;
 import com.example.backend.e3.dto.TournamentRequest;
 
+import com.example.backend.validation.FieldChecks;
+import com.example.backend.validation.InvalidFieldsException;
+
 import jakarta.persistence.EntityNotFoundException;
 
 @Service
@@ -76,6 +79,7 @@ public class TournamentManagementService {
     public TeamRequest.Response createTeam(Long tournamentId, TeamRequest request) {
         Team team = new Team();
         team.setTournament(requireTournament(tournamentId));
+        requireUniqueTeamName(tournamentId, request, null);
         apply(team, request);
         return toResponse(teams.save(team));
     }
@@ -94,6 +98,7 @@ public class TournamentManagementService {
         requirePositiveId(teamId, "Team");
         Team team = teams.findByTournament_TournamentIdAndTeamId(tournamentId, teamId)
             .orElseThrow(() -> new EntityNotFoundException("Team not found in this tournament: " + teamId));
+        requireUniqueTeamName(tournamentId, request, teamId);
         apply(team, request);
         return toResponse(team);
     }
@@ -191,10 +196,7 @@ public class TournamentManagementService {
     }
 
     private void apply(Tournament tournament, TournamentRequest request) {
-        if (request.startDate() != null && request.endDate() != null
-                && request.endDate().isBefore(request.startDate())) {
-            throw new IllegalArgumentException("End date must be on or after the start date");
-        }
+        FieldChecks.of(request).throwIfAny();
         tournament.setName(request.name().strip());
         tournament.setEdition(request.edition());
         tournament.setCategory(request.category());
@@ -204,6 +206,14 @@ public class TournamentManagementService {
         tournament.setHostInstitution(request.hostInstitution());
         tournament.setBallType(request.ballType());
         tournament.setStatus(codeOrDefault(request.status(), "UPCOMING"));
+    }
+
+    // Checked before the entity changes, so the query cannot flush a clashing name first.
+    private void requireUniqueTeamName(Long tournamentId, TeamRequest request, Long teamId) {
+        if (request.teamName() != null && teams.existsByTournament_TournamentIdAndTeamNameAndTeamIdNot(
+                tournamentId, request.teamName().strip(), teamId == null ? 0L : teamId)) {
+            throw InvalidFieldsException.conflict("teamName", TeamRequest.DUPLICATE_NAME);
+        }
     }
 
     private void apply(Team team, TeamRequest request) {
@@ -218,6 +228,7 @@ public class TournamentManagementService {
     }
 
     private void apply(Stadium stadium, StadiumRequest request) {
+        FieldChecks.of(request).throwIfAny();
         stadium.setName(request.name().strip());
         stadium.setShortName(request.shortName());
         stadium.setGroundType(request.groundType());
@@ -226,9 +237,6 @@ public class TournamentManagementService {
         stadium.setFloodlights(Boolean.TRUE.equals(request.floodlights()));
         stadium.setCurator(request.curator());
         stadium.setAvailabilityStatus(codeOrDefault(request.availabilityStatus(), "AVAILABLE"));
-        if ((request.latitude() == null) != (request.longitude() == null)) {
-            throw new IllegalArgumentException("Provide both latitude and longitude, or neither");
-        }
         stadium.setLatitude(request.latitude());
         stadium.setLongitude(request.longitude());
     }

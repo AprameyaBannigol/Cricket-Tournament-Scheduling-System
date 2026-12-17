@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { ArrowRight, RefreshCw, Trophy } from 'lucide-react'
 import { organizerApi } from '../api/organizer'
 import { scheduleWorkspacePath as scoped } from '../api/schedules'
+import SchedulingIssues from '../components/SchedulingIssues'
 import {
   Badge, EmptyState, LoadingState, Notice, PageHeader, Panel, ProgressBar, ScoreCell, Scoreboard,
 } from '../components/ui'
@@ -72,7 +73,7 @@ function TournamentSheet({ tournament }) {
           {!tournament.schedulingReady && tournament.readinessIssues?.length > 0 && (
             <Notice tone="warning">
               Fix these before generating a schedule:
-              <ul>{tournament.readinessIssues.map((issue, index) => <li key={`${issue.code}-${index}`}>{issue.message}</li>)}</ul>
+              <SchedulingIssues issues={tournament.readinessIssues} tournamentId={id} />
             </Notice>
           )}
 

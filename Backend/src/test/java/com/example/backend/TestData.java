@@ -44,6 +44,7 @@ public final class TestData {
         stadium.setTournament(tournament);
         stadium.setName(name);
         stadium.setAvailabilityStatus("AVAILABLE");
+        stadium.setFloodlights(false); // NOT NULL in production, as the API's default
         return stadium;
     }
 

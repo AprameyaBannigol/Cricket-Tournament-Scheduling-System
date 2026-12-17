@@ -90,7 +90,7 @@ class AuthenticationIntegrationTest {
                 .content("{\"email\":\"viewer@example.org\",\"password\":\"" + testPassword + "\"}"))
             .andExpect(status().isBadRequest());
         mvc.perform(post("/api/tournaments").with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"name\":\"Unauthorized tournament\"}"))
+                .content("{\"name\":\"Unauthorized tournament\",\"startDate\":\"2026-12-01\",\"endDate\":\"2026-12-02\"}"))
             .andExpect(status().isUnauthorized());
     }
 
@@ -171,7 +171,7 @@ class AuthenticationIntegrationTest {
         MockHttpSession session = (MockHttpSession) login.getRequest().getSession(false);
 
         mvc.perform(post("/api/tournaments").session(session).with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"name\":\"Viewer attempt\"}"))
+                .content("{\"name\":\"Viewer attempt\",\"startDate\":\"2026-12-01\",\"endDate\":\"2026-12-02\"}"))
             .andExpect(status().isForbidden());
         mvc.perform(get("/api/tournaments")).andExpect(status().isOk());
     }
@@ -264,7 +264,7 @@ class AuthenticationIntegrationTest {
         mvc.perform(get(readiness).session(managerSession)).andExpect(status().isForbidden());
         mvc.perform(get(readiness).session(organizerSession)).andExpect(status().isOk());
         mvc.perform(get(readiness).session(adminSession)).andExpect(status().isOk());
-        String tournamentUpdate = "{\"name\":\"Updated Role Matrix Cup\"}";
+        String tournamentUpdate = "{\"name\":\"Updated Role Matrix Cup\",\"startDate\":\"2026-12-01\",\"endDate\":\"2026-12-02\"}";
         mvc.perform(put("/api/tournaments/961").session(adminSession).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(tournamentUpdate)).andExpect(status().isOk());
         mvc.perform(put("/api/tournaments/961").session(organizerSession).with(csrf())
