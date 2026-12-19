@@ -27,6 +27,8 @@ import com.example.backend.e3.dto.SchedulingAvailabilityRequest.Status;
 import com.example.backend.e3.dto.SchedulingAvailabilityRequest.Window;
 import com.example.backend.e3.dto.SchedulingConstraintsRequest;
 
+import com.example.backend.validation.FieldChecks;
+
 import jakarta.persistence.EntityNotFoundException;
 
 @Service
@@ -62,12 +64,7 @@ public class SchedulingConfigurationService {
     @Transactional
     public MatchConfigurationRequest saveMatchConfiguration(Long id, MatchConfigurationRequest request) {
         Tournament tournament = tournament(id, true);
-        requireAtMost(request.maxBowlerOvers(), request.oversPerInnings(), "Max bowler overs");
-        requireAtMost(request.powerplayOvers(), request.oversPerInnings(), "Powerplay overs");
-        requireAtMost(request.minOversForDls(), request.oversPerInnings(), "Minimum DLS overs");
-        if (request.inningsBreakMinutes() >= request.matchDurationMinutes()) {
-            throw new IllegalArgumentException("Innings break must be shorter than the match duration");
-        }
+        FieldChecks.of(request).throwIfAny();
         MatchConfiguration row = configurations.findByTournament_TournamentId(id)
             .orElseGet(MatchConfiguration::new);
         row.setTournament(tournament);
@@ -123,15 +120,20 @@ public class SchedulingConfigurationService {
         if (!request.windows().isEmpty() && (tournament.getStartDate() == null || tournament.getEndDate() == null)) {
             throw new IllegalArgumentException("Set tournament start and end dates before saving availability");
         }
-        for (Window window : request.windows()) {
-            if (window.date().isBefore(tournament.getStartDate()) || window.date().isAfter(tournament.getEndDate())) {
-                throw new IllegalArgumentException("Availability dates must be within the tournament dates");
-            }
-            if (!window.startTime().isBefore(window.endTime()) || window.startTime().getNano() != 0
-                    || window.endTime().getNano() != 0) {
-                throw new IllegalArgumentException("Availability times must use whole seconds and end after the start");
-            }
+        // Reports every bad window at once; field names follow the request (windows[2].endTime).
+        FieldChecks checks = new FieldChecks();
+        for (int index = 0; index < request.windows().size(); index++) {
+            Window window = request.windows().get(index);
+            String at = "windows[" + index + "].";
+            checks.rejectIf(window.date().isBefore(tournament.getStartDate()) || window.date().isAfter(tournament.getEndDate()),
+                    at + "date", "Availability on " + window.date() + " is outside the tournament dates ("
+                        + tournament.getStartDate() + " to " + tournament.getEndDate() + ").")
+                .rejectIf(!window.startTime().isBefore(window.endTime()), at + "endTime",
+                    "Availability on " + window.date() + " must end after it starts.")
+                .rejectIf(window.startTime().getNano() != 0 || window.endTime().getNano() != 0, at + "startTime",
+                    "Availability times must use whole seconds.");
         }
+        checks.throwIfAny();
 
         List<Availability> existing = resource.rows().stream().filter(row -> status(row) != null).toList();
         if (existing.stream().anyMatch(row -> ownerCount(row) != 1)) {
@@ -193,12 +195,6 @@ public class SchedulingConfigurationService {
             .sorted(Comparator.comparing(Window::date).thenComparing(Window::startTime)
                 .thenComparing(Window::endTime).thenComparing(Window::status))
             .toList());
-    }
-
-    private static void requireAtMost(Integer value, int oversPerInnings, String label) {
-        if (value != null && value > oversPerInnings) {
-            throw new IllegalArgumentException(label + " cannot exceed overs per innings");
-        }
     }
 
     private record Resource(List<Availability> rows, Consumer<Availability> assignOwner) {

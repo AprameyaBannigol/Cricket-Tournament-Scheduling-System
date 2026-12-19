@@ -1,8 +1,11 @@
 package com.example.backend.e3.controller;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -86,11 +89,26 @@ class TournamentManagementControllerTest {
             .andExpect(jsonPath("$.name").value("CricCraft Cup"));
         mvc.perform(put(TOURNAMENT).contentType(MediaType.APPLICATION_JSON)
                 .content("""
-                    {"name":"Renamed Cup","hostInstitution":"KLE","status":"upcoming"}
+                    {"name":"Renamed Cup","hostInstitution":"KLE","status":"upcoming",
+                     "startDate":"2026-12-01","endDate":"2026-12-02"}
                     """))
             .andExpect(status().isOk()).andExpect(jsonPath("$.tournamentId").value(10))
             .andExpect(jsonPath("$.hostInstitution").value("KLE"));
         assertEquals("Renamed Cup", tournament.getName());
+    }
+
+    // Production unique key uq_team_tournament_name: one team name per tournament, checked before saving.
+    @Test
+    void refusesADuplicateTeamNameInTheSameTournament() throws Exception {
+        when(teams.existsByTournament_TournamentIdAndTeamNameAndTeamIdNot(10L, "Falcons", 0L)).thenReturn(true);
+        mvc.perform(post(TOURNAMENT + "/teams").contentType(MediaType.APPLICATION_JSON).content("""
+                {"teamName":" Falcons "}
+                """))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.fieldErrors[0].field").value("teamName"))
+            .andExpect(jsonPath("$.fieldErrors[0].message")
+                .value("Another team in this tournament already has this name. Choose a different name."));
+        verify(teams, never()).save(any(Team.class));
     }
 
     @Test
@@ -283,13 +301,59 @@ class TournamentManagementControllerTest {
             .andExpect(jsonPath("$.endDate").value("2026-12-08"));
     }
 
+    // The production database requires both dates (NOT NULL); the API says so before saving.
+    @Test
+    void requiresTournamentDatesLikeTheProductionDatabase() throws Exception {
+        mvc.perform(post(TOURNAMENTS).contentType(MediaType.APPLICATION_JSON).content("""
+                {"name":"Undated Cup"}
+                """))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.fieldErrors[0].field").value("startDate"))
+            .andExpect(jsonPath("$.fieldErrors[0].message").value("Enter the start date."))
+            .andExpect(jsonPath("$.fieldErrors[1].message").value("Enter the end date."));
+        verify(tournaments, never()).save(any(Tournament.class));
+    }
+
     @Test
     void mapsDatabaseConflictsToManagementError() throws Exception {
         when(tournaments.save(any(Tournament.class))).thenThrow(new DataIntegrityViolationException("constraint"));
         mvc.perform(post(TOURNAMENTS).contentType(MediaType.APPLICATION_JSON).content("""
-                {"name":"CricCraft Cup"}
+                {"name":"CricCraft Cup","startDate":"2026-12-01","endDate":"2026-12-02"}
                 """))
             .andExpect(status().isConflict())
             .andExpect(jsonPath("$.detail").value("The resource conflicts with a database constraint"));
+    }
+
+    @Test
+    void reportsEveryInvalidStadiumField() throws Exception {
+        mvc.perform(post(TOURNAMENT + "/stadiums").contentType(MediaType.APPLICATION_JSON).content("""
+                {"name":"Ground","numberOfPitches":0,"latitude":95}
+                """))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.fieldErrors.length()").value(3))
+            .andExpect(jsonPath("$.fieldErrors[0].field").value("numberOfPitches"))
+            .andExpect(jsonPath("$.fieldErrors[1].message").value("Latitude must be between -90 and 90"))
+            .andExpect(jsonPath("$.fieldErrors[2].field").value("longitude"))
+            .andExpect(jsonPath("$.fieldErrors[2].message").value("Provide both latitude and longitude, or neither"));
+        verify(stadiums, never()).save(any(Stadium.class));
+    }
+
+    // If a database check still fires, the response names the field and never repeats the database's text.
+    @Test
+    void mapsKnownDatabaseConstraintsToFieldMessagesWithoutSqlDetails() throws Exception {
+        String databaseText = "ERROR: new row for relation \"stadium\" violates check constraint "
+            + "\"ck_stadium_latitude_range\" Detail: Failing row contains (secret)";
+        when(stadiums.save(any(Stadium.class))).thenThrow(new DataIntegrityViolationException("could not execute statement",
+            new org.hibernate.exception.ConstraintViolationException(databaseText,
+                new java.sql.SQLException(databaseText), "ck_stadium_latitude_range")));
+
+        String body = mvc.perform(post(TOURNAMENT + "/stadiums").contentType(MediaType.APPLICATION_JSON).content("""
+                {"name":"Ground","latitude":10,"longitude":20}
+                """))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.detail").value("Latitude must be between -90 and 90"))
+            .andExpect(jsonPath("$.fieldErrors[0].field").value("latitude"))
+            .andReturn().getResponse().getContentAsString();
+        assertFalse(body.contains("relation") || body.contains("Failing row") || body.contains("secret"));
     }
 }

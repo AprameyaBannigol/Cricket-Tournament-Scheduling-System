@@ -1,0 +1,84 @@
+-- Constraints that exist in the production (Neon) database but not in the schema the application builds.
+-- Generated from a read-only export of pg_constraint on Neon (178 constraints). Used only by
+-- ProductionConstraintsDatabaseIntegrationTest, which applies it to a local throwaway PostgreSQL database.
+-- Re-running it is safe: every constraint is dropped (foreign keys first) and added again.
+
+ALTER TABLE "match" DROP CONSTRAINT IF EXISTS uq_match_id_version;
+ALTER TABLE team_manager_assignment DROP CONSTRAINT IF EXISTS team_manager_assignment_user_id_fkey;
+ALTER TABLE team_manager_assignment DROP CONSTRAINT IF EXISTS team_manager_assignment_team_id_fkey;
+ALTER TABLE organizer_tournament_assignment DROP CONSTRAINT IF EXISTS organizer_tournament_assignment_user_id_fkey;
+ALTER TABLE organizer_tournament_assignment DROP CONSTRAINT IF EXISTS organizer_tournament_assignment_tournament_id_fkey;
+ALTER TABLE fixture DROP CONSTRAINT IF EXISTS fk_fixture_team2_tournament;
+ALTER TABLE fixture DROP CONSTRAINT IF EXISTS fk_fixture_team1_tournament;
+ALTER TABLE venue_travel_time DROP CONSTRAINT IF EXISTS chk_travel_minutes;
+ALTER TABLE venue_travel_time DROP CONSTRAINT IF EXISTS chk_travel_different_stadiums;
+ALTER TABLE tournament DROP CONSTRAINT IF EXISTS chk_tournament_dates;
+ALTER TABLE team DROP CONSTRAINT IF EXISTS chk_team_squad_size;
+ALTER TABLE stadium DROP CONSTRAINT IF EXISTS chk_stadium_pitches;
+ALTER TABLE stadium DROP CONSTRAINT IF EXISTS chk_stadium_capacity;
+ALTER TABLE scheduling_constraints DROP CONSTRAINT IF EXISTS chk_scheduling_travel;
+ALTER TABLE scheduling_constraints DROP CONSTRAINT IF EXISTS chk_scheduling_recovery;
+ALTER TABLE scheduling_constraints DROP CONSTRAINT IF EXISTS chk_scheduling_match_limits;
+ALTER TABLE scheduling_conflict DROP CONSTRAINT IF EXISTS chk_conflict_severity;
+ALTER TABLE schedule_version DROP CONSTRAINT IF EXISTS chk_schedule_version_match_count;
+ALTER TABLE match_result DROP CONSTRAINT IF EXISTS chk_match_result_scores;
+ALTER TABLE match_result DROP CONSTRAINT IF EXISTS chk_match_result_overs;
+ALTER TABLE match_configuration DROP CONSTRAINT IF EXISTS chk_powerplay_overs;
+ALTER TABLE match_configuration DROP CONSTRAINT IF EXISTS chk_match_config_points;
+ALTER TABLE match_configuration DROP CONSTRAINT IF EXISTS chk_match_config_overs;
+ALTER TABLE match_configuration DROP CONSTRAINT IF EXISTS chk_match_config_duration;
+ALTER TABLE match_configuration DROP CONSTRAINT IF EXISTS chk_match_config_dls;
+ALTER TABLE "match" DROP CONSTRAINT IF EXISTS chk_match_time;
+ALTER TABLE "match" DROP CONSTRAINT IF EXISTS chk_match_pitch;
+ALTER TABLE fixture DROP CONSTRAINT IF EXISTS chk_different_teams;
+ALTER TABLE availability DROP CONSTRAINT IF EXISTS chk_availability_time;
+ALTER TABLE availability DROP CONSTRAINT IF EXISTS chk_availability_one_resource;
+ALTER TABLE team DROP CONSTRAINT IF EXISTS uq_team_tournament_name;
+ALTER TABLE team DROP CONSTRAINT IF EXISTS uq_team_id_tournament;
+ALTER TABLE schedule_version DROP CONSTRAINT IF EXISTS uq_schedule_version_name;
+ALTER TABLE "match" DROP CONSTRAINT IF EXISTS uq_match_version_fixture;
+
+-- Exists locally under a generated name; added under its production name as well.
+ALTER TABLE "match" ADD CONSTRAINT uq_match_id_version UNIQUE (match_id, version_id);
+ALTER TABLE "match" ADD CONSTRAINT uq_match_version_fixture UNIQUE (version_id, fixture_id);
+ALTER TABLE schedule_version ADD CONSTRAINT uq_schedule_version_name UNIQUE (tournament_id, version_name);
+ALTER TABLE team ADD CONSTRAINT uq_team_id_tournament UNIQUE (team_id, tournament_id);
+ALTER TABLE team ADD CONSTRAINT uq_team_tournament_name UNIQUE (tournament_id, team_name);
+ALTER TABLE availability ADD CONSTRAINT chk_availability_one_resource CHECK ((num_nonnulls(team_id, stadium_id, official_id) = 1));
+ALTER TABLE availability ADD CONSTRAINT chk_availability_time CHECK ((end_time > start_time));
+ALTER TABLE fixture ADD CONSTRAINT chk_different_teams CHECK ((team1_id <> team2_id));
+ALTER TABLE "match" ADD CONSTRAINT chk_match_pitch CHECK (((pitch_number IS NULL) OR (pitch_number > 0)));
+ALTER TABLE "match" ADD CONSTRAINT chk_match_time CHECK ((end_time > start_time));
+ALTER TABLE match_configuration ADD CONSTRAINT chk_match_config_dls CHECK (((min_overs_for_dls IS NULL) OR (min_overs_for_dls > 0)));
+ALTER TABLE match_configuration ADD CONSTRAINT chk_match_config_duration CHECK (((innings_break_minutes >= 0) AND (match_duration_minutes > 0)));
+ALTER TABLE match_configuration ADD CONSTRAINT chk_match_config_overs CHECK (((overs_per_innings > 0) AND (max_bowler_overs > 0) AND (max_bowler_overs <= overs_per_innings)));
+ALTER TABLE match_configuration ADD CONSTRAINT chk_match_config_points CHECK (((points_for_win >= (0)::numeric) AND (points_for_tie >= (0)::numeric) AND (points_for_loss >= (0)::numeric)));
+ALTER TABLE match_configuration ADD CONSTRAINT chk_powerplay_overs CHECK (((powerplay_overs IS NULL) OR ((powerplay_overs > 0) AND (powerplay_overs <= overs_per_innings))));
+ALTER TABLE match_result ADD CONSTRAINT chk_match_result_overs CHECK (((team1_overs >= (0)::numeric) AND (team2_overs >= (0)::numeric)));
+ALTER TABLE match_result ADD CONSTRAINT chk_match_result_scores CHECK (((team1_score >= 0) AND (team2_score >= 0)));
+ALTER TABLE schedule_version ADD CONSTRAINT chk_schedule_version_match_count CHECK ((match_count >= 0));
+ALTER TABLE scheduling_conflict ADD CONSTRAINT chk_conflict_severity CHECK (((severity)::text = ANY (ARRAY[('LOW'::character varying)::text, ('MEDIUM'::character varying)::text, ('HIGH'::character varying)::text, ('CRITICAL'::character varying)::text])));
+ALTER TABLE scheduling_constraints ADD CONSTRAINT chk_scheduling_match_limits CHECK (((max_matches_per_team_per_day > 0) AND (max_matches_per_stadium_per_day > 0)));
+ALTER TABLE scheduling_constraints ADD CONSTRAINT chk_scheduling_recovery CHECK ((minimum_recovery_minutes >= 0));
+ALTER TABLE scheduling_constraints ADD CONSTRAINT chk_scheduling_travel CHECK (((minimum_travel_minutes >= 0) AND (travel_buffer_hours >= (0)::numeric)));
+ALTER TABLE stadium ADD CONSTRAINT chk_stadium_capacity CHECK (((capacity IS NULL) OR (capacity >= 0)));
+ALTER TABLE stadium ADD CONSTRAINT chk_stadium_pitches CHECK (((number_of_pitches IS NULL) OR (number_of_pitches >= 0)));
+ALTER TABLE team ADD CONSTRAINT chk_team_squad_size CHECK (((squad_size IS NULL) OR (squad_size >= 0)));
+ALTER TABLE tournament ADD CONSTRAINT chk_tournament_dates CHECK ((end_date >= start_date));
+ALTER TABLE venue_travel_time ADD CONSTRAINT chk_travel_different_stadiums CHECK ((from_stadium_id <> to_stadium_id));
+ALTER TABLE venue_travel_time ADD CONSTRAINT chk_travel_minutes CHECK ((travel_minutes >= 0));
+ALTER TABLE official ALTER COLUMN role SET NOT NULL;
+ALTER TABLE official ALTER COLUMN status SET NOT NULL;
+ALTER TABLE scheduling_conflict ALTER COLUMN version_id SET NOT NULL;
+ALTER TABLE stadium ALTER COLUMN availability_status SET NOT NULL;
+ALTER TABLE stadium ALTER COLUMN floodlights SET NOT NULL;
+ALTER TABLE team ALTER COLUMN status SET NOT NULL;
+ALTER TABLE tournament ALTER COLUMN end_date SET NOT NULL;
+ALTER TABLE tournament ALTER COLUMN start_date SET NOT NULL;
+ALTER TABLE tournament ALTER COLUMN status SET NOT NULL;
+ALTER TABLE fixture ADD CONSTRAINT fk_fixture_team1_tournament FOREIGN KEY (team1_id, tournament_id) REFERENCES team(team_id, tournament_id);
+ALTER TABLE fixture ADD CONSTRAINT fk_fixture_team2_tournament FOREIGN KEY (team2_id, tournament_id) REFERENCES team(team_id, tournament_id);
+ALTER TABLE organizer_tournament_assignment ADD CONSTRAINT organizer_tournament_assignment_tournament_id_fkey FOREIGN KEY (tournament_id) REFERENCES tournament(tournament_id);
+ALTER TABLE organizer_tournament_assignment ADD CONSTRAINT organizer_tournament_assignment_user_id_fkey FOREIGN KEY (user_id) REFERENCES app_user(user_id);
+ALTER TABLE team_manager_assignment ADD CONSTRAINT team_manager_assignment_team_id_fkey FOREIGN KEY (team_id) REFERENCES team(team_id);
+ALTER TABLE team_manager_assignment ADD CONSTRAINT team_manager_assignment_user_id_fkey FOREIGN KEY (user_id) REFERENCES app_user(user_id);

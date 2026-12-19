@@ -3,8 +3,9 @@ import { ArrowRight, Pencil, Plus, ShieldCheck, Trash2 } from 'lucide-react'
 import { officialApi } from '../../api/tournamentResources'
 import LiveTournamentResources from '../../components/LiveTournamentResources'
 import { useResourceEditor } from '../../components/useResourceEditor'
+import { officialRules, officialFieldNames } from '../../utils/validation'
 import { useTournamentSetup } from '../../context/TournamentSetupContext'
-import { Badge, EmptyState, Field, Modal, Notice, PageHeader, Panel } from '../../components/ui'
+import { Badge, EmptyState, Field, Modal, Notice, PageHeader, Panel, ValidationSummary } from '../../components/ui'
 import { humanize } from '../../utils/format'
 
 const blankOfficial = { name: '', role: 'On-field Umpire', cert: 'State Panel', available: true, matches: 0, blackoutDates: '' }
@@ -35,7 +36,7 @@ export function DemoOfficialsRegistrationPage() {
 
 function OfficialsView({ demo = false, activeTournament, selector, records: officials, save, removeOfficial }) {
   const blank = demo ? blankOfficial : { ...blankOfficial, role: 'UMPIRE' }
-  const editor = useResourceEditor(blank, save, 'Official')
+  const editor = useResourceEditor(blank, save, 'Official', demo ? undefined : { rules: officialRules, fieldNames: officialFieldNames })
   const { form, setForm } = editor
   // The demo stores the readable label; the live API stores the code.
   const roleOptions = demo ? officialRoles.map(([, label]) => [label, label]) : officialRoles
@@ -124,19 +125,19 @@ function OfficialsView({ demo = false, activeTournament, selector, records: offi
           </button>
         </>}>
         {form && (
-          <form id="official-form" onSubmit={editor.submit}>
+          <form id="official-form" noValidate={!demo} onSubmit={editor.submit}>
             <fieldset className="form-grid" disabled={editor.saving}>
-              <Field label="Full name" className="form-wide">
+              <Field label="Full name" error={editor.fieldErrors.name} className="form-wide">
                 <input required autoFocus maxLength={255} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} />
               </Field>
-              <Field label="Role">
+              <Field label="Role" error={editor.fieldErrors.role}>
                 <select required value={form.role ?? ''} onChange={(event) => setForm({ ...form, role: event.target.value })}>
                   <option value="" disabled>Select a role</option>
                   {editingRole && !roleOptions.some(([code]) => code === editingRole) && <option>{editingRole}</option>}
                   {roleOptions.map(([code, label]) => <option key={code} value={code}>{label}</option>)}
                 </select>
               </Field>
-              <Field label="Qualification" hint="e.g. State panel, Level 2">
+              <Field label="Qualification" error={editor.fieldErrors.cert} hint="e.g. State panel, Level 2">
                 <input value={form.cert ?? ''} onChange={(event) => setForm({ ...form, cert: event.target.value })} />
               </Field>
               {demo && (
@@ -156,6 +157,7 @@ function OfficialsView({ demo = false, activeTournament, selector, records: offi
                 </label>
               </div>
             </fieldset>
+            <ValidationSummary className="mt" errors={editor.validationErrors} />
             {editor.error && <div className="mt"><Notice tone="error">{editor.error}</Notice></div>}
           </form>
         )}

@@ -1,9 +1,11 @@
 export class ApiError extends Error {
-  constructor(status, message, issues = []) {
+  constructor(status, message, issues = [], fieldErrors = []) {
     super(message)
     this.name = 'ApiError'
     this.status = status
     this.issues = issues
+    // [{ field, message }] for each invalid request field, when the server names them.
+    this.fieldErrors = fieldErrors
   }
 }
 
@@ -33,7 +35,8 @@ export async function requestJson(path, { method = 'GET', body, signal } = {}) {
     const problem = payload.json
     throw new ApiError(response.status,
       problem?.detail || problem?.message || `The server returned an error (${response.status}).`,
-      Array.isArray(problem?.issues) ? problem.issues : [])
+      Array.isArray(problem?.issues) ? problem.issues : [],
+      Array.isArray(problem?.fieldErrors) ? problem.fieldErrors : [])
   }
   // Successful writes may have no body at all (204 No Content, or an empty 200).
   if (payload.empty) return null

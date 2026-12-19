@@ -22,6 +22,7 @@ import org.springframework.security.authorization.AuthorizationDeniedException;
 
 import com.example.backend.e2.service.DuplicateScheduleVersionException;
 import com.example.backend.e2.service.ScheduleConflictException;
+import com.example.backend.validation.ValidationResponses;
 
 import jakarta.persistence.EntityNotFoundException;
 
@@ -60,21 +61,12 @@ public class ApiExceptionHandler {
         MissingServletRequestParameterException.class
     })
     public ResponseEntity<Map<String, Object>> badRequest(Exception exception) {
-        String message = exception instanceof MethodArgumentNotValidException validation
-            ? validation.getBindingResult().getFieldErrors().stream()
-                .findFirst()
-                .map(error -> error.getDefaultMessage())
-                .orElse("Invalid request")
-            : "Invalid request";
-        if (exception instanceof IllegalArgumentException illegalArgument) {
-            message = illegalArgument.getMessage();
-        }
-        return response(HttpStatus.BAD_REQUEST, message);
+        return response(ValidationResponses.badRequest(exception, "Invalid request"));
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<Map<String, Object>> dataIntegrity(DataIntegrityViolationException exception) {
-        return response(HttpStatus.CONFLICT, "The change conflicts with existing data");
+        return response(ValidationResponses.databaseConflict(exception, "The change conflicts with existing data"));
     }
 
     // Spring's own web exceptions (unknown route 404, wrong method 405, wrong media type 415,
@@ -91,6 +83,12 @@ public class ApiExceptionHandler {
         log.error("Unhandled exception while processing an API request", exception);
         return response(HttpStatus.INTERNAL_SERVER_ERROR,
             "An unexpected server error occurred");
+    }
+
+    private ResponseEntity<Map<String, Object>> response(ValidationResponses.Outcome outcome) {
+        Map<String, Object> body = responseBody(outcome.status(), outcome.message());
+        if (!outcome.fieldErrors().isEmpty()) body.put("fieldErrors", outcome.fieldErrors());
+        return ResponseEntity.status(outcome.status()).body(body);
     }
 
     private ResponseEntity<Map<String, Object>> response(HttpStatus status, String message) {

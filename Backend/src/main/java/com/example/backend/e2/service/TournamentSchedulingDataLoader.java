@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.example.backend.dto.AvailabilityDTO;
 import com.example.backend.dto.OfficialDTO;
+import com.example.backend.dto.SchedulingConflictDTO;
 import com.example.backend.dto.SchedulingConstraintsDTO;
 import com.example.backend.dto.SchedulingTeamDTO;
 import com.example.backend.dto.StadiumDTO;
@@ -86,19 +87,25 @@ public class TournamentSchedulingDataLoader {
         Tournament tournament = tournamentRepository.findById(tournamentId)
             .orElseThrow(() -> new EntityNotFoundException(
                 "Tournament not found: " + tournamentId));
-        if (tournament.getStartDate() == null || tournament.getEndDate() == null) {
-            throw new MissingSchedulingSetupException(
-                "Tournament " + tournamentId + " must have start and end dates");
-        }
-
         MatchConfiguration configuration = matchConfigurationRepository
-            .findByTournament_TournamentId(tournamentId)
-            .orElseThrow(() -> new MissingSchedulingSetupException(
-                "Match configuration is missing for tournament " + tournamentId));
+            .findByTournament_TournamentId(tournamentId).orElse(null);
         SchedulingConstraints constraints = schedulingConstraintsRepository
-            .findByTournament_TournamentId(tournamentId)
-            .orElseThrow(() -> new MissingSchedulingSetupException(
-                "Scheduling constraints are missing for tournament " + tournamentId));
+            .findByTournament_TournamentId(tournamentId).orElse(null);
+        // Reports every missing piece at once, each with the setup page that fixes it.
+        List<SchedulingConflictDTO> missing = new ArrayList<>();
+        if (tournament.getStartDate() == null || tournament.getEndDate() == null) {
+            missing.add(SchedulingConflictDTO.setup(SchedulingConflictDTO.TOURNAMENT,
+                "Set the start and end dates for " + tournament.getName() + "."));
+        }
+        if (configuration == null) {
+            missing.add(SchedulingConflictDTO.setup(SchedulingConflictDTO.MATCH_RULES,
+                "Save the match rules (overs, match duration and points)."));
+        }
+        if (constraints == null) {
+            missing.add(SchedulingConflictDTO.setup(SchedulingConflictDTO.CONSTRAINTS,
+                "Save the scheduling constraints (rest, daily limits and travel)."));
+        }
+        if (!missing.isEmpty()) throw new MissingSchedulingSetupException(missing);
 
         List<Team> teams = teamRepository.findAllByTournament_TournamentId(tournamentId)
             .stream()

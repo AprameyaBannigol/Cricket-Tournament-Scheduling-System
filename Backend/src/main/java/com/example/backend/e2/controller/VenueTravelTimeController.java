@@ -41,8 +41,8 @@ public class VenueTravelTimeController {
     }
 
     public record TravelTimeRequest(
-            @NotNull(message = "Travel minutes are required")
-            @PositiveOrZero(message = "Travel minutes must be nonnegative")
+            @NotNull(message = "Enter the travel time in minutes.")
+            @PositiveOrZero(message = VenueTravelTimeService.NEGATIVE_MINUTES)
             Integer travelMinutes) {
     }
 }

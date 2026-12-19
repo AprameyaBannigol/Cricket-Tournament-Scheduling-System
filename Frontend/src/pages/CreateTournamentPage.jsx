@@ -60,10 +60,12 @@ export default function CreateTournamentPage({ createDemoTournament, teamNames =
   }
 
   const invalidDates = Boolean(form.startDate && form.endDate && form.endDate < form.startDate)
-  const canContinue = step !== 0 || (form.name.trim() && !invalidDates)
+  // The saved tournament needs both dates (the database requires them).
+  const missingDates = !form.startDate || !form.endDate
+  const canContinue = step !== 0 || (form.name.trim() && !missingDates && !invalidDates)
 
   async function finish() {
-    if (submitting.current || !form.name.trim() || invalidDates) return
+    if (submitting.current || !form.name.trim() || missingDates || invalidDates) return
     submitting.current = true
     setSaving(true)
     setError('')
@@ -132,14 +134,14 @@ export default function CreateTournamentPage({ createDemoTournament, teamNames =
                     placeholder="e.g. Inter-College T20 Cup 2026" required autoFocus maxLength={255} />
                 </Field>
                 <Field label="Host organisation" hint="The college, club or association running it">
-                  <input value={form.hostInstitution} onChange={(event) => update('hostInstitution', event.target.value)} />
+                  <input maxLength={255} value={form.hostInstitution} onChange={(event) => update('hostInstitution', event.target.value)} />
                 </Field>
                 <div className="form-grid">
-                  <Field label="Start date">
-                    <input type="date" value={form.startDate} onChange={(event) => update('startDate', event.target.value)} />
+                  <Field label="Start date" hint="Both dates are required">
+                    <input type="date" required value={form.startDate} onChange={(event) => update('startDate', event.target.value)} />
                   </Field>
                   <Field label="End date" error={invalidDates ? 'The end date must be on or after the start date.' : ''}>
-                    <input type="date" value={form.endDate} min={form.startDate || undefined}
+                    <input type="date" required value={form.endDate} min={form.startDate || undefined}
                       onChange={(event) => update('endDate', event.target.value)} />
                   </Field>
                 </div>

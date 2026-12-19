@@ -98,7 +98,7 @@ class TeamManagerDashboardIntegrationTest {
         mvc.perform(get("/api/tournaments/801/matches").session(viewerSession))
             .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2));
         mvc.perform(post("/api/tournaments").session(viewerSession).with(csrf())
-                .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Forbidden Cup\"}"))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Forbidden Cup\",\"startDate\":\"2026-12-01\",\"endDate\":\"2026-12-02\"}"))
             .andExpect(status().isForbidden());
         mvc.perform(put("/api/tournaments/801/teams/811").session(viewerSession).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)

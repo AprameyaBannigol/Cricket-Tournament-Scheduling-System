@@ -5,6 +5,7 @@ import { getTournament, updateTournament as updateLiveTournament } from '../../a
 import { useApiResource } from '../../api/useApiResource'
 import TournamentRequestStatus from '../../components/TournamentRequestStatus'
 import { Field, Notice, PageHeader, StatusBadge } from '../../components/ui'
+import { serverFieldErrors } from '../../utils/validation'
 import { useTournamentSetup } from '../../context/TournamentSetupContext'
 
 // [value saved, label shown]
@@ -67,9 +68,11 @@ function TournamentDetailsForm({ demo = false, tournament, status, onSave, onBac
   const [form, setForm] = useState(tournament)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [fieldErrors, setFieldErrors] = useState({})
   const submitting = useRef(false)
   const categories = demo ? demoCategories : liveCategories
   const invalidDates = Boolean(form.startDate && form.endDate && form.endDate < form.startDate)
+  const missingDates = !form.startDate || !form.endDate
 
   function set(key, value) {
     setForm({ ...form, [key]: value })
@@ -77,13 +80,15 @@ function TournamentDetailsForm({ demo = false, tournament, status, onSave, onBac
 
   async function handleSubmit(event) {
     event.preventDefault()
-    if (submitting.current || !form.name.trim() || invalidDates) return
+    if (submitting.current || !form.name.trim() || missingDates || invalidDates) return
     submitting.current = true
     setSaving(true)
     setError('')
+    setFieldErrors({})
     try {
       await onSave(form)
     } catch (requestError) {
+      setFieldErrors(serverFieldErrors(requestError))
       setError(requestError.status === 404 ? 'This tournament no longer exists.' : requestError.message)
     } finally {
       submitting.current = false
@@ -108,18 +113,18 @@ function TournamentDetailsForm({ demo = false, tournament, status, onSave, onBac
               <p>How the tournament appears in lists and on its page.</p>
             </div>
             <div className="form-grid">
-              <Field label="Tournament name" className="form-wide">
+              <Field label="Tournament name" error={fieldErrors.name} className="form-wide">
                 <input required maxLength={255} value={form.name} onChange={(event) => set('name', event.target.value)} />
               </Field>
-              <Field label="Host institution" className="form-wide">
-                <input required={demo} value={form.hostInstitution} onChange={(event) => set('hostInstitution', event.target.value)} />
+              <Field label="Host institution" error={fieldErrors.hostInstitution} className="form-wide">
+                <input required={demo} maxLength={255} value={form.hostInstitution} onChange={(event) => set('hostInstitution', event.target.value)} />
               </Field>
-              <Field label="Edition" hint="e.g. Season 12">
-                <input required={demo} value={form.edition} onChange={(event) => set('edition', event.target.value)} />
+              <Field label="Edition" error={fieldErrors.edition} hint="e.g. Season 12">
+                <input required={demo} maxLength={255} value={form.edition} onChange={(event) => set('edition', event.target.value)} />
               </Field>
               {!demo && (
-                <Field label="Season" hint="e.g. 2026 Spring">
-                  <input value={form.season} onChange={(event) => set('season', event.target.value)} />
+                <Field label="Season" error={fieldErrors.season} hint="e.g. 2026 Spring">
+                  <input maxLength={255} value={form.season} onChange={(event) => set('season', event.target.value)} />
                 </Field>
               )}
             </div>
@@ -131,11 +136,11 @@ function TournamentDetailsForm({ demo = false, tournament, status, onSave, onBac
               <p>Fixtures can only be scheduled between these dates.</p>
             </div>
             <div className="form-grid">
-              <Field label="Start date">
-                <input type="date" required={demo} value={form.startDate} onChange={(event) => set('startDate', event.target.value)} />
+              <Field label="Start date" error={fieldErrors.startDate}>
+                <input type="date" required value={form.startDate} onChange={(event) => set('startDate', event.target.value)} />
               </Field>
-              <Field label="End date" error={invalidDates ? 'The end date must be on or after the start date.' : ''}>
-                <input type="date" required={demo} min={form.startDate} value={form.endDate} onChange={(event) => set('endDate', event.target.value)} />
+              <Field label="End date" error={invalidDates ? 'The end date must be on or after the start date.' : fieldErrors.endDate}>
+                <input type="date" required min={form.startDate} value={form.endDate} onChange={(event) => set('endDate', event.target.value)} />
               </Field>
             </div>
           </div>
@@ -172,7 +177,7 @@ function TournamentDetailsForm({ demo = false, tournament, status, onSave, onBac
 
         <div className="form-footer">
           <button className="btn btn-ghost" type="button" onClick={onBack} disabled={saving}><ChevronLeft size={16} /> {backLabel}</button>
-          <button className="btn btn-primary" type="submit" disabled={saving || !form.name.trim() || invalidDates}>
+          <button className="btn btn-primary" type="submit" disabled={saving || !form.name.trim() || missingDates || invalidDates}>
             {saving ? 'Saving…' : submitLabel}
           </button>
         </div>

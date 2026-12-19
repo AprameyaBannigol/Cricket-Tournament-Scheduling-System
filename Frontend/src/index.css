@@ -737,8 +737,22 @@ button:disabled {
 }
 
 .field input:user-invalid,
-.field select:user-invalid {
+.field select:user-invalid,
+.field-invalid input:not([type='checkbox']):not([type='radio']),
+.field-invalid select,
+.field-invalid textarea {
   border-color: var(--danger);
+}
+
+.field-invalid input:focus,
+.field-invalid select:focus,
+.field-invalid textarea:focus {
+  box-shadow: 0 0 0 3px var(--danger-bg);
+}
+
+.validation-list {
+  margin: 4px 0 0;
+  padding-left: 18px;
 }
 
 fieldset {
@@ -1873,6 +1887,42 @@ a.step:hover {
   padding-left: 18px;
   font-size: 14px;
   color: var(--ink-soft);
+}
+
+.issue-groups {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.issue-group summary {
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.issue-group .issue-list {
+  margin: 4px 0 6px;
+}
+
+.setup-step-name,
+.setup-step-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.setup-step-status {
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.setup-checklist .setup-step-done svg:first-child {
+  color: var(--success);
+}
+
+.setup-checklist .setup-step-attention svg:first-child,
+.setup-checklist .setup-step-attention .setup-step-status {
+  color: var(--warning);
 }
 
 .record-line {

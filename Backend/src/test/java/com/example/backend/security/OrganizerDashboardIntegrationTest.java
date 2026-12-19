@@ -81,7 +81,7 @@ class OrganizerDashboardIntegrationTest {
         mvc.perform(get("/api/tournaments/702/teams").session(session)).andExpect(status().isForbidden());
         mvc.perform(put("/api/tournaments/702").session(session).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"name\":\"Unauthorized rename\"}"))
+                .content("{\"name\":\"Unauthorized rename\",\"startDate\":\"2026-12-01\",\"endDate\":\"2026-12-02\"}"))
             .andExpect(status().isForbidden());
     }
 

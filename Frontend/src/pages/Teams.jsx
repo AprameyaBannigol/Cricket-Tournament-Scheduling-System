@@ -4,9 +4,10 @@ import { ArrowRight, Pencil, Plus, Search, Trash2, Users } from 'lucide-react'
 import { teamApi } from '../api/tournamentResources'
 import LiveTournamentResources from '../components/LiveTournamentResources'
 import { useResourceEditor } from '../components/useResourceEditor'
+import { teamRules, teamFieldNames } from '../utils/validation'
 import { useAuth } from '../context/AuthContext'
 import { useTournamentSetup } from '../context/TournamentSetupContext'
-import { EmptyState, Field, Modal, Notice, PageHeader, Panel, ScoreCell, Scoreboard, StatusBadge } from '../components/ui'
+import { EmptyState, Field, Modal, Notice, PageHeader, Panel, ScoreCell, Scoreboard, StatusBadge, ValidationSummary } from '../components/ui'
 
 const blankTeam = { name: '', college: '', department: '', captain: '', squadSize: 15, pool: 'Pool A' }
 const pools = ['Pool A', 'Pool B', 'Pool C', 'Pool D']
@@ -54,7 +55,7 @@ function TeamsView({ demo = false, activeTournament, selector, records: teams, s
   const nextStepPath = demo ? '/setup/match-config' : `/setup/match-config?tournament=${activeTournament.id}`
 
   const [query, setQuery] = useState('')
-  const editor = useResourceEditor(blankTeam, save, 'Team')
+  const editor = useResourceEditor(blankTeam, save, 'Team', demo ? undefined : { rules: teamRules, fieldNames: teamFieldNames })
   const { form, setForm } = editor
 
   const visibleTeams = teams.filter((team) =>
@@ -155,25 +156,25 @@ function TeamsView({ demo = false, activeTournament, selector, records: teams, s
           </button>
         </>}>
         {form && (
-          <form id="team-form" onSubmit={editor.submit}>
+          <form id="team-form" noValidate={!demo} onSubmit={editor.submit}>
             <fieldset className="form-grid" disabled={editor.saving}>
-              <Field label="Team name" className="form-wide">
+              <Field label="Team name" error={editor.fieldErrors.name} className="form-wide">
                 <input required autoFocus maxLength={255} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} />
               </Field>
-              <Field label="Institution or club">
+              <Field label="Institution or club" error={editor.fieldErrors.college}>
                 <input required={demo} value={form.college ?? ''} onChange={(event) => setForm({ ...form, college: event.target.value })} />
               </Field>
-              <Field label="Department or side">
+              <Field label="Department or side" error={editor.fieldErrors.department}>
                 <input value={form.department ?? ''} onChange={(event) => setForm({ ...form, department: event.target.value })} placeholder="e.g. First XI" />
               </Field>
-              <Field label="Captain">
+              <Field label="Captain" error={editor.fieldErrors.captain}>
                 <input value={form.captain ?? ''} onChange={(event) => setForm({ ...form, captain: event.target.value })} />
               </Field>
-              <Field label="Squad size" hint={demo ? '11 to 25 players' : undefined}>
+              <Field label="Squad size" error={editor.fieldErrors.squadSize} hint={demo ? '11 to 25 players' : undefined}>
                 <input type="number" min={demo ? 11 : 1} max={demo ? 25 : 2147483647} value={form.squadSize ?? ''}
                   onChange={(event) => setForm({ ...form, squadSize: event.target.value })} />
               </Field>
-              <Field label="Group">
+              <Field label="Group" error={editor.fieldErrors.pool}>
                 <select value={form.pool ?? ''} onChange={(event) => setForm({ ...form, pool: event.target.value })}>
                   {!demo && <option value="">No group</option>}
                   {editingPool && !pools.includes(editingPool) && <option>{editingPool}</option>}
@@ -181,6 +182,7 @@ function TeamsView({ demo = false, activeTournament, selector, records: teams, s
                 </select>
               </Field>
             </fieldset>
+            <ValidationSummary className="mt" errors={editor.validationErrors} />
             {editor.error && <div className="mt"><Notice tone="error">{editor.error}</Notice></div>}
           </form>
         )}

@@ -1,11 +1,21 @@
 package com.example.backend.service;
 
+import static com.example.backend.dto.SchedulingConflictDTO.AVAILABILITY;
+import static com.example.backend.dto.SchedulingConflictDTO.CONSTRAINTS;
+import static com.example.backend.dto.SchedulingConflictDTO.MATCH_RULES;
+import static com.example.backend.dto.SchedulingConflictDTO.OFFICIALS;
+import static com.example.backend.dto.SchedulingConflictDTO.STADIUMS;
+import static com.example.backend.dto.SchedulingConflictDTO.TEAMS;
+import static com.example.backend.dto.SchedulingConflictDTO.TOURNAMENT;
+import static com.example.backend.dto.SchedulingConflictDTO.TRAVEL_TIMES;
+
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -40,13 +50,13 @@ public class ConstraintValidationService {
         }
         if (input.startDate() == null || input.endDate() == null
                 || input.startDate().isAfter(input.endDate())) {
-            errors.add(conflict("INVALID_INPUT", "A valid tournament date range is required"));
+            errors.add(issue(TOURNAMENT, "Set tournament start and end dates, with the start on or before the end."));
         }
         if (input.timeZone() == null) {
             errors.add(conflict("INVALID_INPUT", "Tournament time zone is required"));
         }
         if (input.matchDurationMinutes() == null || input.matchDurationMinutes() <= 0) {
-            errors.add(conflict("INVALID_INPUT", "Match duration must be positive"));
+            errors.add(issue(MATCH_RULES, "Match duration in the match rules must be greater than zero."));
         }
         if (input.bufferMinutes() == null || input.bufferMinutes() < 0) {
             errors.add(conflict("INVALID_INPUT", "Buffer minutes must not be negative"));
@@ -57,13 +67,12 @@ public class ConstraintValidationService {
         if (input.availableTimeSlots() == null || input.availableTimeSlots().isEmpty()
                 || input.availableTimeSlots().stream().anyMatch(slot -> slot == null)
                 || new HashSet<>(input.availableTimeSlots()).size() != input.availableTimeSlots().size()) {
-            errors.add(conflict("INVALID_INPUT",
-                "Available time slots must be nonempty, non-null, and unique"));
+            errors.add(issue(AVAILABILITY, "Add availability for the teams, grounds and officials."));
         }
 
         Set<Long> teamIds = new HashSet<>();
         if (input.teams() == null || input.teams().size() < 2) {
-            errors.add(conflict("INVALID_INPUT", "At least two teams are required"));
+            errors.add(issue(TEAMS, "At least two teams are required"));
         } else {
             for (SchedulingTeamDTO team : input.teams()) {
                 if (team == null || team.id() == null || team.id() <= 0
@@ -75,13 +84,14 @@ public class ConstraintValidationService {
                 if (!teamIds.add(team.id())) {
                     errors.add(conflict("INVALID_INPUT", "Team IDs must be unique"));
                 }
-                validateAvailability(team.availability(), "Team " + team.id(), errors);
+                validateAvailability(team.availability(), "team " + team.name(), errors);
             }
         }
 
         Set<Long> stadiumIds = new HashSet<>();
+        Map<Long, String> stadiumNames = new LinkedHashMap<>();
         if (input.stadiums() == null || input.stadiums().isEmpty()) {
-            errors.add(conflict("INVALID_INPUT", "At least one stadium is required"));
+            errors.add(issue(STADIUMS, "At least one stadium is required"));
         } else {
             for (StadiumDTO stadium : input.stadiums()) {
                 if (stadium == null || stadium.id() == null || stadium.id() <= 0
@@ -93,7 +103,8 @@ public class ConstraintValidationService {
                 if (!stadiumIds.add(stadium.id())) {
                     errors.add(conflict("INVALID_INPUT", "Stadium IDs must be unique"));
                 }
-                validateAvailability(stadium.availability(), "Stadium " + stadium.id(), errors);
+                stadiumNames.put(stadium.id(), stadium.name());
+                validateAvailability(stadium.availability(), "ground " + stadium.name(), errors);
                 if (stadium.supportedMatchDurationsMinutes() == null
                         || stadium.supportedMatchDurationsMinutes().isEmpty()
                         || stadium.supportedMatchDurationsMinutes().stream()
@@ -106,11 +117,11 @@ public class ConstraintValidationService {
 
         Set<Long> officialIds = new HashSet<>();
         if (input.officials() == null || input.officials().isEmpty()) {
-            errors.add(conflict("INVALID_INPUT", "At least one official is required"));
+            errors.add(issue(OFFICIALS, "At least one official is required"));
         } else {
             if (input.officialsRequiredPerMatch() != null
                     && input.officials().size() < input.officialsRequiredPerMatch()) {
-                errors.add(conflict("INVALID_INPUT", "At least " + input.officialsRequiredPerMatch()
+                errors.add(issue(OFFICIALS, "At least " + input.officialsRequiredPerMatch()
                     + " eligible officials are required per match"));
             }
             for (OfficialDTO official : input.officials()) {
@@ -123,7 +134,7 @@ public class ConstraintValidationService {
                 if (!officialIds.add(official.id())) {
                     errors.add(conflict("INVALID_INPUT", "Official IDs must be unique"));
                 }
-                validateAvailability(official.availability(), "Official " + official.id(), errors);
+                validateAvailability(official.availability(), "official " + official.name(), errors);
                 if (official.eligibleRounds() == null || official.eligibleRounds().isEmpty()
                         || official.eligibleRounds().stream()
                             .anyMatch(round -> round == null || round <= 0)
@@ -135,7 +146,7 @@ public class ConstraintValidationService {
             }
         }
 
-        validateConstraints(input.constraints(), stadiumIds, errors);
+        validateConstraints(input.constraints(), stadiumNames, errors);
         if (input.teams() != null && input.teams().size() >= 2 && input.officials() != null) {
             int roundCount = input.teams().size() % 2 == 0
                 ? input.teams().size() - 1 : input.teams().size();
@@ -243,28 +254,28 @@ public class ConstraintValidationService {
     // Validates recovery settings and all directed stadium travel-time entries.
     private void validateConstraints(
             SchedulingConstraintsDTO constraints,
-            Set<Long> stadiumIds,
+            Map<Long, String> stadiumNames,
             List<SchedulingConflictDTO> errors) {
+        Set<Long> stadiumIds = stadiumNames.keySet();
         if (constraints == null) {
-            errors.add(conflict("INVALID_INPUT", "Scheduling constraints are required"));
+            errors.add(issue(CONSTRAINTS, "Save the scheduling constraints."));
             return;
         }
         if (constraints.minimumRecoveryMinutes() == null
                 || constraints.minimumRecoveryMinutes() < 0) {
-            errors.add(conflict("INVALID_INPUT",
-                "Minimum recovery minutes must be provided and nonnegative"));
+            errors.add(issue(CONSTRAINTS, "Minimum rest between a team's matches cannot be negative."));
         }
         if (constraints.travelConstraintEnabled() == null) {
-            errors.add(conflict("INVALID_INPUT", "Travel constraint setting is required"));
+            errors.add(issue(CONSTRAINTS, "Choose whether the travel constraint is used."));
         }
         if (constraints.minimumTravelMinutes() != null
                 && constraints.minimumTravelMinutes() < 0) {
-            errors.add(conflict("INVALID_INPUT", "Minimum travel minutes must not be negative"));
+            errors.add(issue(CONSTRAINTS, "Minimum travel time cannot be negative."));
         }
         if ((constraints.maxMatchesPerTeamPerDay() != null && constraints.maxMatchesPerTeamPerDay() < 1)
                 || (constraints.maxMatchesPerStadiumPerDay() != null
                     && constraints.maxMatchesPerStadiumPerDay() < 1)) {
-            errors.add(conflict("INVALID_INPUT", "Daily match limits must be at least 1"));
+            errors.add(issue(CONSTRAINTS, "Daily match limits must be at least 1."));
         }
         if (constraints.venueTravelTimes() == null) {
             errors.add(conflict("INVALID_INPUT", "Venue travel-time data is required"));
@@ -272,8 +283,7 @@ public class ConstraintValidationService {
         }
         if (Boolean.TRUE.equals(constraints.travelConstraintEnabled())
                 && constraints.minimumTravelMinutes() == null) {
-            errors.add(conflict("INVALID_INPUT",
-                "Minimum travel minutes are required when travel constraints are enabled"));
+            errors.add(issue(CONSTRAINTS, "Enter a minimum travel time when travel checks are on."));
         }
 
         Set<String> pairs = new HashSet<>();
@@ -283,23 +293,23 @@ public class ConstraintValidationService {
                     || travel.fromStadiumId().equals(travel.toStadiumId())
                     || !stadiumIds.contains(travel.fromStadiumId())
                     || !stadiumIds.contains(travel.toStadiumId())) {
-                errors.add(conflict("INVALID_INPUT", "Invalid venue travel-time entry"));
+                errors.add(issue(TRAVEL_TIMES, "A saved travel time refers to a ground that is not available."));
                 continue;
             }
             String key = travel.fromStadiumId() + ":" + travel.toStadiumId();
             if (!pairs.add(key)) {
-                errors.add(conflict("INVALID_INPUT", "Venue travel-time pairs must be unique"));
+                errors.add(issue(TRAVEL_TIMES, "A pair of grounds has more than one travel time."));
             }
         }
         if (Boolean.TRUE.equals(constraints.travelConstraintEnabled())) {
-            for (Long from : stadiumIds) {
-                for (Long to : stadiumIds) {
-                    if (!from.equals(to) && !pairs.contains(from + ":" + to)) {
-                        errors.add(conflict("INVALID_INPUT",
-                            "Travel constraints require travel times for every directed stadium pair"));
-                        return;
-                    }
-                }
+            List<String> missing = new ArrayList<>();
+            stadiumNames.forEach((from, fromName) -> stadiumNames.forEach((to, toName) -> {
+                if (!from.equals(to) && !pairs.contains(from + ":" + to)) missing.add(fromName + " → " + toName);
+            }));
+            if (!missing.isEmpty()) {
+                errors.add(issue(TRAVEL_TIMES, "Travel checks are on, so add travel times for: "
+                    + String.join(", ", missing.subList(0, Math.min(missing.size(), 6)))
+                    + (missing.size() > 6 ? " and " + (missing.size() - 6) + " more." : ".")));
             }
         }
     }
@@ -310,15 +320,14 @@ public class ConstraintValidationService {
             String resource,
             List<SchedulingConflictDTO> errors) {
         if (availability == null || availability.isEmpty()) {
-            errors.add(conflict("INVALID_INPUT",
-                resource + " must provide explicit availability"));
+            errors.add(issue(AVAILABILITY, "Add availability for " + resource + "."));
             return;
         }
         for (AvailabilityDTO window : availability) {
             if (window == null || window.date() == null || window.startTime() == null
                     || window.endTime() == null || !window.startTime().isBefore(window.endTime())) {
-                errors.add(conflict("INVALID_INPUT",
-                    resource + " has an invalid availability window"));
+                errors.add(issue(AVAILABILITY, "Fix an availability window for " + resource
+                    + ": it must end after it starts."));
             }
         }
     }
@@ -394,12 +403,12 @@ public class ConstraintValidationService {
         }
         Integer teamLimit = constraints.maxMatchesPerTeamPerDay();
         if (teamLimit != null && teamDays.values().stream().anyMatch(count -> count > teamLimit)) {
-            errors.add("A team plays more matches in a day than the configured limit");
+            errors.add("Maximum daily matches exceeded for a team. Increase the permitted limit or adjust the schedule.");
         }
         Integer stadiumLimit = constraints.maxMatchesPerStadiumPerDay();
         if (stadiumLimit != null
                 && stadiumDays.values().stream().anyMatch(count -> count > stadiumLimit)) {
-            errors.add("A stadium hosts more matches in a day than the configured limit");
+            errors.add("Maximum daily matches exceeded for a stadium. Increase the permitted limit or adjust the schedule.");
         }
     }
 
@@ -482,5 +491,10 @@ public class ConstraintValidationService {
 
     private SchedulingConflictDTO conflict(String code, String message) {
         return new SchedulingConflictDTO(code, message, null, null);
+    }
+
+    // A setup problem people can fix on the page named by area.
+    private static SchedulingConflictDTO issue(String area, String message) {
+        return new SchedulingConflictDTO("INVALID_INPUT", message, null, null, area);
     }
 }

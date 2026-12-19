@@ -2,7 +2,9 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ChevronLeft } from 'lucide-react'
 import { useTournamentSetup } from '../../context/TournamentSetupContext'
-import { Field, PageHeader, StatusBadge } from '../../components/ui'
+import { Field, PageHeader, StatusBadge, ValidationSummary } from '../../components/ui'
+import { useValidation } from '../../components/useValidation'
+import { schedulingConstraintRules } from '../../utils/validation'
 
 export default function ConstraintsPage() {
   const navigate = useNavigate()
@@ -47,8 +49,10 @@ function RuleCheckbox({ checked, onChange, title, children }) {
 }
 
 // Shared by the demo page above and the live page (LiveSchedulingConfiguration).
-export function SchedulingConstraintsForm({ initial, status, context, toolbar, extraLinks, onSave, onBack, live = false, saving, feedback }) {
+export function SchedulingConstraintsForm({ initial, status, context, toolbar, extraLinks, onSave, onBack, live = false, saving, feedback, fieldErrors }) {
   const [rules, setRules] = useState(initial)
+  const validation = useValidation(rules, live ? schedulingConstraintRules : null, fieldErrors)
+  const { errors } = validation
 
   function set(key, value) {
     setRules({ ...rules, [key]: value })
@@ -69,7 +73,7 @@ export function SchedulingConstraintsForm({ initial, status, context, toolbar, e
 
       {toolbar && <div className="page-toolbar">{toolbar}</div>}
 
-      <form className="panel" onSubmit={(event) => { event.preventDefault(); onSave(rules) }}>
+      <form className="panel" noValidate={live} onSubmit={(event) => { event.preventDefault(); if (validation.check()) onSave(rules) }}>
         <fieldset disabled={saving}>
           <div className="form-section">
             <div className="form-section-intro">
@@ -77,15 +81,15 @@ export function SchedulingConstraintsForm({ initial, status, context, toolbar, e
               <p>How much a team may play, and how long it rests between matches.</p>
             </div>
             <div className="form-grid">
-              <Field label="Rest between a team’s matches (hours)" hint="From the end of one match to the start of the next">
+              <Field label="Rest between a team’s matches (hours)" error={errors.minRestHours} hint="From the end of one match to the start of the next">
                 <input type="number" required min={live ? 0 : 12} max={live ? undefined : 72} step={live ? 'any' : undefined}
                   value={rules.minRestHours} onChange={(event) => setNumber('minRestHours', event.target.value)} />
               </Field>
-              <Field label="Most matches per team per day">
+              <Field label="Most matches per team per day" error={errors.maxMatchesPerDayPerTeam}>
                 <input type="number" required min="1" max={live ? undefined : 2}
                   value={rules.maxMatchesPerDayPerTeam} onChange={(event) => setNumber('maxMatchesPerDayPerTeam', event.target.value)} />
               </Field>
-              <Field label="Most matches per ground per day">
+              <Field label="Most matches per ground per day" error={errors.maxMatchesPerGroundPerDay}>
                 <input type="number" required min="1" max={live ? undefined : 3}
                   value={rules.maxMatchesPerGroundPerDay} onChange={(event) => setNumber('maxMatchesPerGroundPerDay', event.target.value)} />
               </Field>
@@ -108,7 +112,7 @@ export function SchedulingConstraintsForm({ initial, status, context, toolbar, e
                   A team will not be scheduled at a new ground before it could get there.
                 </RuleCheckbox>
               )}
-              <Field label="Minimum travel time (hours)">
+              <Field label="Minimum travel time (hours)" error={errors.travelBufferHours}>
                 <input type="number" required={live} min="0" max={live ? undefined : 24} step={live ? 'any' : undefined}
                   value={rules.travelBufferHours} onChange={(event) => setNumber('travelBufferHours', event.target.value)} />
               </Field>
@@ -154,6 +158,7 @@ export function SchedulingConstraintsForm({ initial, status, context, toolbar, e
           </div>
         </fieldset>
 
+        <ValidationSummary errors={validation.problems} />
         {feedback && <div className="form-notice">{feedback}</div>}
 
         <div className="form-footer">

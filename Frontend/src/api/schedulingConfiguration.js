@@ -1,5 +1,6 @@
 import { requestJson } from './client.js'
 import { tournamentIdPath, tournamentPath } from './tournaments.js'
+import { POWERPLAY_PATTERN } from '../utils/validation.js'
 
 const configurationApi = (resourcePath) => ({
   get: (id, signal) => requestJson(`${tournamentPath(id)}/${resourcePath}`, { signal }),
@@ -24,7 +25,7 @@ export const schedulingAvailabilityApi = {
 
 export function matchConfigurationBody(form) {
   const powerplay = String(form.powerplayOvers).trim()
-  const range = /^(?:1\s*(?:to|[-–])\s*)?(\d+)$/.exec(powerplay)
+  const range = POWERPLAY_PATTERN.exec(powerplay)
   if (powerplay && !range) throw new Error('Enter a powerplay over count or a range such as 1 to 6.')
   return {
     matchFormat: form.format,
